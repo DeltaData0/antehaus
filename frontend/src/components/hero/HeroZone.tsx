@@ -43,7 +43,7 @@ export function HeroZone() {
   const isBusted = me.stack <= 0 && !room.is_locked;
 
   return (
-    <div className="absolute -bottom-11 left-1/2 -translate-x-1/2 flex flex-col items-center z-40">
+    <div className="absolute -bottom-14 md:-bottom-11 left-1/2 -translate-x-1/2 flex flex-col items-center z-40">
       {/* Hero Bet Pill & Dealer Puck above cards */}
       {(me.current_bet > 0 || isDealer) && (
         <div className="flex items-center gap-1.5 mb-2">
@@ -120,7 +120,7 @@ export function HeroZone() {
 
       {/* Hero Player Profile HUD Badge */}
       <div
-        className={`bg-surface-container-high/95 backdrop-blur-md px-space-md py-1.5 rounded-xl flex items-center gap-space-md shadow-[0_10px_30px_rgba(0,0,0,0.9)] min-w-[220px] border ${
+        className={`bg-surface-container-high/95 backdrop-blur-md px-2 md:px-space-md py-1 md:py-1.5 rounded-xl flex items-center gap-2 md:gap-space-md shadow-[0_10px_30px_rgba(0,0,0,0.9)] min-w-[180px] md:min-w-[220px] border ${
           isMyTurn ? 'border-primary shadow-[0_0_20px_rgba(242,202,80,0.25)]' : 'border-outline-variant/30'
         }`}
       >
@@ -128,7 +128,7 @@ export function HeroZone() {
           {isMyTurn ? (
             <TimerRing initials={initials} isTurnActive />
           ) : (
-            <div className="w-10 h-10 rounded-full bg-surface-container-lowest flex items-center justify-center font-label-action text-sm font-bold text-primary ring-1 ring-primary/30">
+            <div className="w-8 h-8 md:w-10 md:h-10 rounded-full bg-surface-container-lowest flex items-center justify-center font-label-action text-xs md:text-sm font-bold text-primary ring-1 ring-primary/30">
               {initials}
             </div>
           )}

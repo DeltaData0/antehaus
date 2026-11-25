@@ -38,7 +38,7 @@ export function SeatPod({
       className="flex flex-col items-center"
     >
       <div
-        className={`relative px-space-sm py-1.5 rounded-lg flex items-center gap-space-sm min-w-[148px] max-w-[185px] border transition-all ${
+        className={`relative px-1 md:px-space-sm py-1 md:py-1.5 rounded-lg flex items-center gap-1 md:gap-space-sm min-w-[100px] md:min-w-[148px] max-w-[130px] md:max-w-[185px] border transition-all ${
           isActiveTurn
             ? 'bg-surface-container border-primary/70 shadow-[0_12px_28px_rgba(0,0,0,0.85),0_0_16px_rgba(242,202,80,0.22)]'
             : isWinner
@@ -52,7 +52,7 @@ export function SeatPod({
           <TimerRing initials={initials} isTurnActive />
         ) : (
           <div
-            className={`w-8 h-8 rounded-full bg-surface-container-high flex items-center justify-center flex-shrink-0 text-[10px] font-label-action font-bold ${
+            className={`w-6 h-6 md:w-8 md:h-8 rounded-full bg-surface-container-high flex items-center justify-center flex-shrink-0 text-[9px] md:text-[10px] font-label-action font-bold ${
               isFolded ? 'grayscale text-on-surface-variant' : 'text-primary'
             }`}
           >
@@ -63,7 +63,7 @@ export function SeatPod({
         <div className="flex flex-col min-w-0">
           <div className="flex items-center gap-1">
             <span
-              className={`font-label-action text-[11px] truncate font-semibold ${
+              className={`font-label-action text-[9px] md:text-[11px] truncate font-semibold ${
                 isActiveTurn ? 'text-primary font-bold' : 'text-on-surface'
               }`}
             >
@@ -78,7 +78,7 @@ export function SeatPod({
             )}
           </div>
           <span
-            className={`font-stack-counter text-xs font-bold ${
+            className={`font-stack-counter text-[10px] md:text-xs font-bold ${
               isFolded ? 'text-on-surface-variant' : 'text-primary'
             }`}
           >

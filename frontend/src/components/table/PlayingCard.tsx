@@ -52,13 +52,13 @@ export function PlayingCard({
 
   const dims =
     size === 'sm'
-      ? 'w-11 h-16 p-1'
+      ? 'w-8 h-12 md:w-11 md:h-16 p-0.5 md:p-1'
       : size === 'lg'
-        ? 'w-16 h-24 p-2'
-        : 'w-14 h-20 p-1.5';
+        ? 'w-12 h-[72px] md:w-16 md:h-24 p-1.5 md:p-2'
+        : 'w-10 h-14 md:w-14 md:h-20 p-1 md:p-1.5';
 
-  const cornerText = size === 'sm' ? 'text-xs' : size === 'lg' ? 'text-base' : 'text-sm';
-  const centerText = size === 'sm' ? 'text-lg' : size === 'lg' ? 'text-2xl' : 'text-xl';
+  const cornerText = size === 'sm' ? 'text-[10px] md:text-xs' : size === 'lg' ? 'text-sm md:text-base' : 'text-xs md:text-sm';
+  const centerText = size === 'sm' ? 'text-base md:text-lg' : size === 'lg' ? 'text-xl md:text-2xl' : 'text-lg md:text-xl';
 
   return (
     <motion.div

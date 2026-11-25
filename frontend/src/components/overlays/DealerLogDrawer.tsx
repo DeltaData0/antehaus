@@ -24,7 +24,7 @@ export function DealerLogDrawer() {
   };
 
   return (
-    <div className="fixed bottom-3 left-4 z-40 flex flex-col items-start gap-2">
+    <div className="fixed bottom-2 md:bottom-3 left-2 md:left-4 z-30 md:z-40 flex flex-col items-start gap-2">
       <AnimatePresence>
         {panel !== 'none' && (
           <motion.div
@@ -88,7 +88,7 @@ export function DealerLogDrawer() {
       </AnimatePresence>
 
       <div className="flex items-center gap-space-sm">
-        <div className="flex items-center gap-space-sm bg-surface-container-lowest/90 backdrop-blur-md px-space-sm py-2 rounded-lg shadow-lg max-w-[320px] border border-outline-variant/25">
+        <div className="flex items-center gap-space-sm bg-surface-container-lowest/90 backdrop-blur-md px-space-sm py-1.5 md:py-2 rounded-lg shadow-lg max-w-[200px] md:max-w-[320px] border border-outline-variant/25">
           <span className="w-2 h-2 rounded-full bg-primary flex-shrink-0" />
           <div className="flex flex-col min-w-0">
             <span className="font-label-fine text-[9px] uppercase tracking-wider text-outline">
