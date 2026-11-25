@@ -1,0 +1,136 @@
+import asyncio
+import pytest
+
+from engine.orchestrator import GameOrchestrator
+from rooms.manager import RoomManager
+from rooms.models import PlayerStatus, RoomStatus
+
+
+def make_harness():
+    mgr = RoomManager()
+    events: dict[str, list[dict]] = {}
+
+    async def emit(pid: str, msg_type: str, payload: dict, seq):
+        events.setdefault(pid, []).append({"type": msg_type, "payload": payload, "seq": seq})
+
+    orch = GameOrchestrator(mgr, emit, runout_delay_s=0.0)
+    return mgr, orch, events
+
+
+@pytest.mark.asyncio
+async def test_crazy_pineapple_all_in_runout_pauses_at_discard():
+    """Guardrail #3: All-in pre-flop in Crazy Pineapple must pause after Flop for discard before Turn/River."""
+    mgr, orch, events = make_harness()
+    room, p1 = mgr.create_room("Host", initial_stack=500)
+    room.game_mode = "pineapple"
+    _, p2, _ = mgr.knock_to_join(room.room_id, "Challenger")
+    mgr.approve_player(room.room_id, p1.player_id, p2.player_id, 500)
+
+    ok, err = await orch.start_hand(room)
+    assert ok, err
+    assert len(p1.hole_cards) == 3
+    assert len(p2.hole_cards) == 3
+
+    # Verify projections never leak opponent hole cards
+    proj_p1 = orch.project_room_state(room, p1.player_id)
+    for p_dict in proj_p1["players"]:
+        if p_dict["player_id"] == p2.player_id:
+            assert "hole_cards" not in p_dict
+            assert p_dict["card_count"] == 3
+
+    # P1 (dealer/SB) goes all-in, P2 calls all-in
+    active = room.hand_state.betting.active_player_id
+    assert active == p1.player_id
+    await orch.handle_player_action(room, p1.player_id, "all_in")
+    await orch.handle_player_action(room, p2.player_id, "all_in")
+
+    # Flop dealt, and runout MUST stop in 'discard' phase BEFORE Turn & River!
+    assert room.hand_state.phase == "discard"
+    assert len(room.hand_state.community_cards) == 3
+
+    # Test Pause & Resume during discard phase!
+    ok_p, _ = await orch.pause_game(room, p1.player_id)
+    assert ok_p and room.status == RoomStatus.PAUSED
+    ok_blocked, _ = await orch.handle_intermediate_submission(room, p1.player_id, {"card_index": 0})
+    assert not ok_blocked
+    await orch.resume_game(room, p1.player_id)
+    assert room.status == RoomStatus.PLAYING
+
+    # Both players discard -> Turn & River run out -> Showdown concludes hand!
+    await orch.handle_intermediate_submission(room, p1.player_id, {"card_index": 0})
+    assert room.hand_state.phase == "discard"  # Still waiting for p2
+    await orch.handle_intermediate_submission(room, p2.player_id, {"card_index": 2})
+
+    assert len(room.hand_state.community_cards) == 5
+    assert room.hand_state.phase == "showdown"
+    assert room.status == RoomStatus.BETWEEN_HANDS
+    assert p1.stack + p2.stack == 1000
+
+
+@pytest.mark.asyncio
+async def test_pokerpatti_full_hand_partition_after_river_and_rabbit_vote_on_fold():
+    mgr, orch, _ = make_harness()
+    room, p1 = mgr.create_room("Host", initial_stack=1000)
+    room.game_mode = "pokerpatti"
+    _, p2, _ = mgr.knock_to_join(room.room_id, "Villain")
+    mgr.approve_player(room.room_id, p1.player_id, p2.player_id, 1000)
+
+    await orch.start_hand(room)
+    assert len(p1.hole_cards) == 5
+    assert len(p2.hole_cards) == 5
+
+    # Check/Call through preflop, flop, turn, river
+    # Preflop: p1 (SB/dealer) calls 10, p2 (BB) checks
+    await orch.handle_player_action(room, p1.player_id, "call")
+    await orch.handle_player_action(room, p2.player_id, "check")
+    assert room.hand_state.phase == "flop"
+
+    for expected_phase in ("flop", "turn", "river"):
+        assert room.hand_state.phase == expected_phase
+        # Post-flop: p2 (BB) acts first, p1 (dealer) acts last
+        await orch.handle_player_action(room, p2.player_id, "check")
+        await orch.handle_player_action(room, p1.player_id, "check")
+
+    # After River betting, phase MUST be 'partition' before showdown reveal
+    assert room.hand_state.phase == "partition"
+    assert len(room.hand_state.community_cards) == 5
+
+    await orch.handle_intermediate_submission(
+        room, p1.player_id, {"tp_indices": [0, 1, 2], "he_indices": [3, 4]}
+    )
+    await orch.handle_intermediate_submission(
+        room, p2.player_id, {"tp_indices": [0, 2, 4], "he_indices": [1, 3]}
+    )
+    assert room.hand_state.phase == "showdown"
+    assert room.status == RoomStatus.BETWEEN_HANDS
+    assert p1.stack + p2.stack == 2000
+
+    # Hand 2: early fold preflop -> triggers Rabbit Hunting Vote!
+    room.next_game_mode = "holdem"
+    await orch.start_hand(room)
+    assert room.game_mode == "holdem"
+    folder_id = room.hand_state.betting.active_player_id
+    other_id = p2.player_id if folder_id == p1.player_id else p1.player_id
+    await orch.handle_player_action(room, folder_id, "fold")
+
+    assert room.status == RoomStatus.RABBIT_VOTE
+    assert room.hand_state.rabbit_vote is not None
+
+    # Post-fold: self cards remain visible, opponent cards remain hidden!
+    proj_folder = orch.project_room_state(room, folder_id)
+    by_pid = {p["player_id"]: p for p in proj_folder["players"]}
+    assert len(by_pid[folder_id]["hole_cards"]) == 2
+    assert "hole_cards" not in by_pid[other_id]
+    assert proj_folder["hand"]["showdown_result"]["revealed_hands"] == {}
+
+    # Choice to show cards before next round
+    ok_show, err_show = await orch.show_player_cards(room, folder_id)
+    assert ok_show, err_show
+    proj_other = orch.project_room_state(room, other_id)
+    assert folder_id in proj_other["hand"]["showdown_result"]["revealed_hands"]
+
+    await orch.handle_rabbit_vote(room, p1.player_id, True)
+    # 1 of 2 with threshold 0.5 -> required_yes = ceil(1.0) = 1 -> passes immediately!
+    assert room.status == RoomStatus.BETWEEN_HANDS
+    assert len(room.hand_state.rabbit_revealed_cards) == 5
+

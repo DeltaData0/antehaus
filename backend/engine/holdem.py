@@ -1,0 +1,92 @@
+from typing import Any
+
+from engine.base import GameMode
+from engine.deck import Card, Deck
+from engine.pot import calculate_pots, distribute_chips_with_odd_rule
+from evaluators.holdem_eval import evaluate_best_holdem
+from rooms.models import Player, Room
+
+
+class TexasHoldemMode(GameMode):
+    """Standard 2-card No-Limit Texas Hold'em."""
+
+    name = "holdem"
+    label = "Texas Hold'em"
+    hole_card_count = 2
+
+    def deal_hole_cards(self, players: list[Player], deck: Deck) -> dict[str, list[Card]]:
+        dealt: dict[str, list[Card]] = {}
+        for p in players:
+            cards = deck.draw(self.hole_card_count)
+            p.hole_cards = cards
+            dealt[p.player_id] = cards
+        return dealt
+
+    def handle_intermediate_action(
+        self, room: Room, player_id: str, action_data: dict[str, Any]
+    ) -> tuple[bool, str, dict[str, Any]]:
+        return False, "Texas Hold'em has no intermediate phase", {}
+
+    def handle_intermediate_timeout(self, room: Room) -> list[dict[str, Any]]:
+        return []
+
+    def evaluate_showdown(
+        self,
+        players: list[Player],
+        community_cards: list[Card],
+        contributions: dict[str, int],
+        folded_ids: set[str],
+        dealer_seat: int,
+        max_seats: int = 8,
+    ) -> dict[str, Any]:
+        pots = calculate_pots(contributions, folded_ids)
+        by_id = {p.player_id: p for p in players}
+        seat_map = {p.player_id: (p.seat_index or 0) for p in players}
+
+        scores: dict[str, tuple[tuple[int, tuple[int, ...]], str]] = {}
+        for p in players:
+            if p.player_id not in folded_ids:
+                scores[p.player_id] = evaluate_best_holdem(p.hole_cards, community_cards)
+
+        total_payouts: dict[str, int] = {}
+        pot_results: list[dict[str, Any]] = []
+
+        for idx, pot in enumerate(pots):
+            eligible = [pid for pid in pot.eligible_player_ids if pid in scores]
+            if not eligible:
+                continue
+            best_score = max(scores[pid][0] for pid in eligible)
+            winners = [pid for pid in eligible if scores[pid][0] == best_score]
+            payouts = distribute_chips_with_odd_rule(
+                pot.amount, winners, seat_map, dealer_seat, max_seats
+            )
+            for pid, amt in payouts.items():
+                total_payouts[pid] = total_payouts.get(pid, 0) + amt
+            pot_results.append(
+                {
+                    "pot_index": idx,
+                    "name": "Main Pot" if idx == 0 else f"Side Pot {idx}",
+                    "amount": pot.amount,
+                    "winners": winners,
+                    "payouts": payouts,
+                    "winning_desc": scores[winners[0]][1],
+                }
+            )
+
+        revealed_hands = {
+            pid: {
+                "cards": [c.to_dict() for c in by_id[pid].hole_cards],
+                "holdem_desc": scores[pid][1],
+            }
+            for pid in scores
+        }
+
+        all_winners = sorted(total_payouts.keys(), key=lambda pid: -total_payouts[pid])
+        return {
+            "mode": self.name,
+            "pot_results": pot_results,
+            "total_payouts": total_payouts,
+            "winners": all_winners,
+            "revealed_hands": revealed_hands,
+        }
+

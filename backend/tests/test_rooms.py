@@ -1,0 +1,80 @@
+from rooms.manager import RoomManager
+from rooms.models import PlayerStatus, RoomStatus
+
+
+def test_lock_room_blocks_new_knocks():
+    mgr = RoomManager()
+    room, host = mgr.create_room("Host")
+
+    ok, err = mgr.lock_room(room.room_id, host.player_id, True)
+    assert ok and not err
+
+    r, p, join_err = mgr.knock_to_join(room.room_id, "Intruder")
+    assert r is None and p is None
+    assert "locked" in (join_err or "").lower()
+
+
+def test_mid_hand_mutations_are_staged_and_0_chip_bust_sits_out():
+    mgr = RoomManager()
+    room, host = mgr.create_room("Host", initial_stack=1000)
+    _, p1, _ = mgr.knock_to_join(room.room_id, "Alice")
+    mgr.approve_player(room.room_id, host.player_id, p1.player_id, 500)
+
+    # Simulate active hand
+    room.status = RoomStatus.PLAYING
+
+    # 1) Approve new player mid-hand -> WAITING_NEXT_HAND
+    _, p2, _ = mgr.knock_to_join(room.room_id, "Bob")
+    ok, _, approved_p2, staged = mgr.approve_player(room.room_id, host.player_id, p2.player_id, 1500)
+    assert ok and staged is True
+    assert approved_p2 is not None and approved_p2.status == PlayerStatus.WAITING_NEXT_HAND
+
+    # 2) Adjust stack mid-hand -> staged, active stack untouched
+    ok_adj, _, _, staged_adj = mgr.adjust_stack(room.room_id, host.player_id, p1.player_id, 300)
+    assert ok_adj and staged_adj is True
+    assert p1.stack == 500
+    assert p1.pending_stack_delta == 300
+
+    # 3) Update settings mid-hand -> staged
+    ok_set, _, staged_set = mgr.update_settings(room.room_id, host.player_id, {"big_blind": 100})
+    assert ok_set and staged_set is True
+    assert room.settings.big_blind == 20
+    assert room.pending_settings is not None and room.pending_settings.big_blind == 100
+
+    # Simulate host busting to 0 chips during hand
+    host.stack = 0
+
+    # Finalize hand -> staged changes apply, 0-chip player becomes SITTING_OUT
+    busted = mgr.finalize_hand_and_promote_staged(room)
+    assert host.player_id in busted
+    assert host.status == PlayerStatus.SITTING_OUT
+    assert p1.stack == 800
+    assert p1.pending_stack_delta == 0
+    assert p2.status == PlayerStatus.SEATED
+    assert room.settings.big_blind == 100
+
+
+def test_dedicated_rebuy_approval_keeps_existing_seat():
+    mgr = RoomManager()
+    room, host = mgr.create_room("Host", initial_stack=1000)
+    _, p1, _ = mgr.knock_to_join(room.room_id, "Alice")
+    mgr.approve_player(room.room_id, host.player_id, p1.player_id, 500)
+    original_seat = p1.seat_index
+    p1.stack = 0
+    p1.status = PlayerStatus.SITTING_OUT
+
+    mgr.request_rebuy(room.room_id, p1.player_id, 1000)
+    assert p1.pending_rebuy_request == 1000
+
+    # Reject preserves seat
+    ok_rej, _, _ = mgr.reject_rebuy(room.room_id, host.player_id, p1.player_id)
+    assert ok_rej and p1.seat_index == original_seat and p1.pending_rebuy_request is None
+
+    # Approve rebuy restores stack & SEATED status without changing seat
+    mgr.request_rebuy(room.room_id, p1.player_id, 1000)
+    ok_app, _, _, staged = mgr.approve_rebuy(room.room_id, host.player_id, p1.player_id, 1000)
+    assert ok_app and not staged
+    assert p1.seat_index == original_seat
+    assert p1.stack == 1000
+    assert p1.status == PlayerStatus.SEATED
+

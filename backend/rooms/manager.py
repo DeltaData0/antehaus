@@ -1,0 +1,308 @@
+from typing import Any, Optional
+
+from rooms.codes import generate_player_id, generate_room_code, generate_session_token
+from rooms.models import Player, PlayerStatus, Room, RoomSettings, RoomStatus
+
+
+class RoomManager:
+    """In-memory Room repository designed for clean Redis/DB substitution later."""
+
+    def __init__(self) -> None:
+        self._rooms: dict[str, Room] = {}
+        self._sessions: dict[str, tuple[str, str]] = {}  # session_token -> (room_id, player_id)
+
+    def create_room(
+        self,
+        host_display_name: str,
+        settings_dict: Optional[dict[str, Any]] = None,
+        initial_stack: int = 2000,
+    ) -> tuple[Room, Player]:
+        room_code = generate_room_code()
+        while room_code in self._rooms:
+            room_code = generate_room_code()
+
+        settings = RoomSettings().copy_with(settings_dict or {})
+        host_id = generate_player_id()
+        session_token = generate_session_token()
+
+        host = Player(
+            player_id=host_id,
+            session_token=session_token,
+            display_name=host_display_name.strip()[:24] or "Host",
+            seat_index=0,
+            stack=max(1, int(initial_stack)),
+            status=PlayerStatus.SEATED,
+            is_host=True,
+            connected=True,
+        )
+
+        room = Room(room_id=room_code, host_id=host_id, settings=settings)
+        room.players[host_id] = host
+        room.add_log(f"{host.display_name} opened private table {room_code}.")
+
+        self._rooms[room_code] = room
+        self._sessions[session_token] = (room_code, host_id)
+        return room, host
+
+    def get_room(self, room_id: str) -> Optional[Room]:
+        return self._rooms.get(room_id.strip().upper())
+
+    def save_room(self, room: Room) -> None:
+        self._rooms[room.room_id] = room
+
+    def delete_room(self, room_id: str) -> None:
+        room = self._rooms.pop(room_id, None)
+        if room:
+            room.timer_controller.cancel()
+            for p in room.players.values():
+                self._sessions.pop(p.session_token, None)
+
+    def get_by_session(self, room_id: str, session_token: str) -> Optional[tuple[Room, Player]]:
+        target = self._sessions.get(session_token)
+        if not target:
+            return None
+        mapped_room_id, player_id = target
+        if mapped_room_id != room_id.strip().upper():
+            return None
+        room = self._rooms.get(mapped_room_id)
+        if not room:
+            return None
+        player = room.players.get(player_id)
+        if not player:
+            return None
+        return room, player
+
+    def knock_to_join(
+        self, room_id: str, display_name: str
+    ) -> tuple[Optional[Room], Optional[Player], Optional[str]]:
+        room = self.get_room(room_id)
+        if not room:
+            return None, None, "Room not found"
+        if room.is_locked:
+            return None, None, "Room is locked by the host"
+        if room.first_open_seat() is None:
+            return None, None, "Table is full (8/8 seats occupied)"
+
+        player_id = generate_player_id()
+        session_token = generate_session_token()
+        clean_name = display_name.strip()[:24] or "Guest"
+
+        player = Player(
+            player_id=player_id,
+            session_token=session_token,
+            display_name=clean_name,
+            status=PlayerStatus.PENDING,
+            is_host=False,
+            connected=True,
+        )
+        room.players[player_id] = player
+        self._sessions[session_token] = (room.room_id, player_id)
+        return room, player, None
+
+    def approve_player(
+        self, room_id: str, host_id: str, player_id: str, buy_in_amount: int
+    ) -> tuple[bool, str, Optional[Player], bool]:
+        """Approve a PENDING applicant. Never used for already-seated rebuys."""
+        room = self.get_room(room_id)
+        if not room:
+            return False, "Room not found", None, False
+        if room.host_id != host_id:
+            return False, "Only the host can approve players", None, False
+
+        player = room.players.get(player_id)
+        if not player:
+            return False, "Applicant not found", None, False
+        if player.status != PlayerStatus.PENDING:
+            return False, "Player is not awaiting admission", None, False
+
+        seat = room.first_open_seat()
+        if seat is None:
+            return False, "No open seats remaining", None, False
+
+        buy_in = max(1, int(buy_in_amount))
+        player.seat_index = seat
+        player.stack = buy_in
+        player.pending_stack_delta = 0
+
+        staged = room.is_mid_hand()
+        player.status = PlayerStatus.WAITING_NEXT_HAND if staged else PlayerStatus.SEATED
+        room.add_log(
+            f"{player.display_name} seated at #{seat + 1} with ${buy_in:,}"
+            + (" (joins next hand)." if staged else ".")
+        )
+        return True, "", player, staged
+
+    def reject_player(self, room_id: str, host_id: str, player_id: str) -> tuple[bool, str, Optional[Player]]:
+        room = self.get_room(room_id)
+        if not room:
+            return False, "Room not found", None
+        if room.host_id != host_id:
+            return False, "Only the host can reject players", None
+        player = room.players.get(player_id)
+        if not player or player.status != PlayerStatus.PENDING:
+            return False, "Applicant not found", None
+        room.players.pop(player_id, None)
+        self._sessions.pop(player.session_token, None)
+        return True, "", player
+
+    def request_rebuy(self, room_id: str, player_id: str, amount: int) -> tuple[bool, str, Optional[Player]]:
+        room = self.get_room(room_id)
+        if not room:
+            return False, "Room not found", None
+        player = room.players.get(player_id)
+        if not player or player.seat_index is None:
+            return False, "Seated player not found", None
+        clean_amt = max(1, int(amount))
+        player.pending_rebuy_request = clean_amt
+        return True, "", player
+
+    def approve_rebuy(
+        self, room_id: str, host_id: str, player_id: str, amount: int
+    ) -> tuple[bool, str, Optional[Player], bool]:
+        """Guardrail #4: Dedicated rebuy approval for already-seated players; never reassigns seat."""
+        room = self.get_room(room_id)
+        if not room:
+            return False, "Room not found", None, False
+        if room.host_id != host_id:
+            return False, "Only the host can approve rebuys", None, False
+        player = room.players.get(player_id)
+        if not player or player.seat_index is None:
+            return False, "Seated player not found", None, False
+
+        topup = max(1, int(amount))
+        player.pending_rebuy_request = None
+        staged = room.is_mid_hand()
+        if staged:
+            player.pending_stack_delta += topup
+            room.add_log(f"Staged +${topup:,} rebuy for {player.display_name} (next hand).")
+        else:
+            player.stack += topup
+            if player.status == PlayerStatus.SITTING_OUT and not player.wants_sit_out:
+                player.status = PlayerStatus.SEATED
+            room.add_log(f"{player.display_name} rebought +${topup:,} (stack: ${player.stack:,}).")
+        return True, "", player, staged
+
+    def reject_rebuy(self, room_id: str, host_id: str, player_id: str) -> tuple[bool, str, Optional[Player]]:
+        """Guardrail #4: Dedicated rebuy rejection; never removes player or reassigns seat."""
+        room = self.get_room(room_id)
+        if not room:
+            return False, "Room not found", None
+        if room.host_id != host_id:
+            return False, "Only the host can reject rebuys", None
+        player = room.players.get(player_id)
+        if not player or player.seat_index is None:
+            return False, "Seated player not found", None
+        player.pending_rebuy_request = None
+        return True, "", player
+
+    def adjust_stack(
+        self, room_id: str, host_id: str, player_id: str, delta: int
+    ) -> tuple[bool, str, Optional[Player], bool]:
+        room = self.get_room(room_id)
+        if not room:
+            return False, "Room not found", None, False
+        if room.host_id != host_id:
+            return False, "Only the host can adjust stacks", None, False
+        player = room.players.get(player_id)
+        if not player or player.seat_index is None:
+            return False, "Seated player not found", None, False
+
+        delta_int = int(delta)
+        staged = room.is_mid_hand()
+        if staged:
+            player.pending_stack_delta += delta_int
+            sign = "+" if delta_int >= 0 else ""
+            room.add_log(f"Staged {sign}${delta_int:,} for {player.display_name} (applies next hand).")
+        else:
+            player.stack = max(0, player.stack + delta_int)
+            if player.stack <= 0:
+                player.status = PlayerStatus.SITTING_OUT
+            elif player.status == PlayerStatus.SITTING_OUT and not player.wants_sit_out:
+                player.status = PlayerStatus.SEATED
+        return True, "", player, staged
+
+    def update_settings(
+        self, room_id: str, host_id: str, updates: dict[str, Any]
+    ) -> tuple[bool, str, bool]:
+        room = self.get_room(room_id)
+        if not room:
+            return False, "Room not found", False
+        if room.host_id != host_id:
+            return False, "Only the host can update settings", False
+
+        base = room.pending_settings or room.settings
+        new_settings = base.copy_with(updates)
+        staged = room.is_mid_hand()
+        if staged:
+            room.pending_settings = new_settings
+        else:
+            room.settings = new_settings
+            room.pending_settings = None
+        return True, "", staged
+
+    def lock_room(self, room_id: str, host_id: str, locked: bool) -> tuple[bool, str]:
+        room = self.get_room(room_id)
+        if not room:
+            return False, "Room not found"
+        if room.host_id != host_id:
+            return False, "Only the host can lock or unlock the room"
+        room.is_locked = bool(locked)
+        room.add_log("Room locked by host." if room.is_locked else "Room unlocked by host.")
+        return True, ""
+
+    def kick_player(self, room_id: str, host_id: str, player_id: str) -> tuple[bool, str, Optional[Player]]:
+        room = self.get_room(room_id)
+        if not room:
+            return False, "Room not found", None
+        if room.host_id != host_id:
+            return False, "Only the host can kick players", None
+        if player_id == host_id:
+            return False, "Host cannot kick themselves", None
+        player = room.players.get(player_id)
+        if not player:
+            return False, "Player not found", None
+
+        room.players.pop(player_id, None)
+        self._sessions.pop(player.session_token, None)
+        room.add_log(f"{player.display_name} was removed from the table.")
+        return True, "", player
+
+    def finalize_hand_and_promote_staged(self, room: Room) -> list[str]:
+        """Apply staged mutations and transition 0-chip players to SITTING_OUT after hand ends."""
+        busted_ids: list[str] = []
+
+        if room.pending_settings is not None:
+            room.settings = room.pending_settings
+            room.pending_settings = None
+
+        if room.next_game_mode is not None:
+            room.game_mode = room.next_game_mode
+            room.next_game_mode = None
+
+        for player in room.seated_players():
+            if player.pending_stack_delta != 0:
+                player.stack = max(0, player.stack + player.pending_stack_delta)
+                player.pending_stack_delta = 0
+
+            # Keep hole_cards/tp_hand/he_hand until the next hand starts so players
+            # can still view their own hand and optionally show cards post-round.
+            player.current_bet = 0
+            player.total_hand_bet = 0
+            player.has_acted_intermediate = False
+            player.acted_at_raise_seq = -1
+
+            if player.stack <= 0:
+                player.status = PlayerStatus.SITTING_OUT
+                busted_ids.append(player.player_id)
+            elif player.wants_sit_out:
+                player.status = PlayerStatus.SITTING_OUT
+            elif player.status in (
+                PlayerStatus.FOLDED,
+                PlayerStatus.ALL_IN,
+                PlayerStatus.WAITING_NEXT_HAND,
+                PlayerStatus.SEATED,
+            ):
+                player.status = PlayerStatus.SEATED
+
+        return busted_ids
+

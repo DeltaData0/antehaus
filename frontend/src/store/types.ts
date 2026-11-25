@@ -1,0 +1,185 @@
+export type Suit = 's' | 'h' | 'd' | 'c';
+
+export interface Card {
+  rank: number; // 2..14 (14=A)
+  suit: Suit;
+  code: string;
+}
+
+export type PlayerStatus =
+  | 'pending'
+  | 'waiting_next_hand'
+  | 'seated'
+  | 'sitting_out'
+  | 'folded'
+  | 'all_in';
+
+export type RoomStatus = 'waiting' | 'playing' | 'paused' | 'rabbit_vote' | 'between_hands';
+
+export type GameModeName = 'holdem' | 'pineapple' | 'pokerpatti';
+
+export type TimerKind = 'turn' | 'discard' | 'partition' | 'rabbit_vote';
+
+export interface RoomSettings {
+  small_blind: number;
+  big_blind: number;
+  ante: number;
+  turn_timer_seconds: number;
+  discard_timer_seconds: number;
+  partition_timer_seconds: number;
+  rabbit_vote_seconds: number;
+  max_players: number;
+  rabbit_hunting_enabled: boolean;
+  rabbit_vote_threshold: number;
+}
+
+export interface PlayerProjection {
+  player_id: string;
+  display_name: string;
+  seat_index: number | null;
+  stack: number;
+  pending_stack_delta: number;
+  status: PlayerStatus;
+  card_count: number;
+  current_bet: number;
+  total_hand_bet: number;
+  is_host: boolean;
+  connected: boolean;
+  wants_sit_out: boolean;
+  pending_rebuy_request: number | null;
+  has_acted_intermediate: boolean;
+  hole_cards?: Card[];
+  tp_hand?: Card[];
+  he_hand?: Card[];
+}
+
+export interface SidePot {
+  amount: number;
+  eligible_player_ids: string[];
+}
+
+export interface TurnInfo {
+  valid_actions: Array<'fold' | 'check' | 'call' | 'raise' | 'all_in'>;
+  to_call: number;
+  can_raise: boolean;
+  min_raise: number;
+  max_raise: number;
+}
+
+export interface PotResult {
+  pot_index: number;
+  name: string;
+  amount: number;
+  winners: string[];
+  payouts: Record<string, number>;
+  winning_desc?: string;
+  tp_winners?: string[];
+  he_winners?: string[];
+  tp_desc?: string;
+  he_desc?: string;
+  scooped?: boolean;
+}
+
+export interface ShowdownPayload {
+  mode: GameModeName;
+  uncontested?: boolean;
+  pot_results: PotResult[];
+  total_payouts: Record<string, number>;
+  winners: string[];
+  revealed_hands: Record<
+    string,
+    {
+      cards: Card[];
+      holdem_desc?: string;
+      tp_hand?: Card[];
+      he_hand?: Card[];
+      tp_desc?: string;
+      he_desc?: string;
+    }
+  >;
+}
+
+export interface RabbitVoteSummary {
+  yes_count: number;
+  no_count: number;
+  total_voters: number;
+  required_yes: number;
+  resolved: boolean;
+  passed: boolean | null;
+}
+
+export interface HandProjection {
+  hand_number: number;
+  mode: GameModeName;
+  phase: string;
+  community_cards: Card[];
+  pot_total: number;
+  side_pots: SidePot[];
+  active_player_id: string | null;
+  turn_info: TurnInfo | null;
+  hero_hint: string | null;
+  showdown_result: ShowdownPayload | null;
+  rabbit_vote: RabbitVoteSummary | null;
+  rabbit_revealed_cards: Card[];
+}
+
+export interface TimerState {
+  kind: TimerKind | null;
+  remaining_ms: number;
+  total_ms: number;
+  target_player_id: string | null;
+  paused: boolean;
+}
+
+export interface KnockApplicant {
+  player_id: string;
+  display_name: string;
+}
+
+export interface RebuyApplicant {
+  player_id: string;
+  display_name: string;
+  seat_index: number | null;
+  amount: number;
+  current_stack: number;
+}
+
+export interface RoomProjection {
+  room_id: string;
+  host_id: string;
+  status: RoomStatus;
+  is_locked: boolean;
+  game_mode: GameModeName;
+  next_game_mode: GameModeName | null;
+  hand_number: number;
+  dealer_seat: number;
+  settings: RoomSettings;
+  pending_settings: RoomSettings | null;
+  players: PlayerProjection[];
+  timer: TimerState;
+  hand: HandProjection | null;
+  dealer_log: string[];
+  pending_applicants?: KnockApplicant[];
+  pending_rebuys?: RebuyApplicant[];
+}
+
+export interface SessionCredentials {
+  roomCode: string;
+  playerId: string;
+  sessionToken: string;
+  displayName: string;
+}
+
+export interface ChatMessage {
+  player_id: string;
+  display_name: string;
+  text: string;
+  ts: number;
+}
+
+export interface ToastNotice {
+  id: string;
+  message: string;
+  kind: 'info' | 'gold' | 'error';
+}
+

@@ -1,0 +1,117 @@
+import { motion } from 'motion/react';
+import { Card } from '../../store/types';
+import { cardDealVariants, cardFlipVariants } from '../../animations/presets';
+
+const RANK_LABELS: Record<number, string> = {
+  2: '2',
+  3: '3',
+  4: '4',
+  5: '5',
+  6: '6',
+  7: '7',
+  8: '8',
+  9: '9',
+  10: '10',
+  11: 'J',
+  12: 'Q',
+  13: 'K',
+  14: 'A',
+};
+
+const SUIT_GLYPHS: Record<string, string> = {
+  s: '♠',
+  h: '♥',
+  d: '♦',
+  c: '♣',
+};
+
+interface PlayingCardProps {
+  card: Card;
+  size?: 'sm' | 'md' | 'lg';
+  index?: number;
+  flipOnMount?: boolean;
+  selected?: boolean;
+  badge?: string;
+  onClick?: () => void;
+  className?: string;
+}
+
+export function PlayingCard({
+  card,
+  size = 'md',
+  index = 0,
+  flipOnMount = false,
+  selected = false,
+  badge,
+  onClick,
+  className = '',
+}: PlayingCardProps) {
+  const isRed = card.suit === 'h' || card.suit === 'd';
+  const rankText = RANK_LABELS[card.rank] ?? String(card.rank);
+  const suitGlyph = SUIT_GLYPHS[card.suit] ?? '♠';
+
+  const dims =
+    size === 'sm'
+      ? 'w-11 h-16 p-1'
+      : size === 'lg'
+        ? 'w-16 h-24 p-2'
+        : 'w-14 h-20 p-1.5';
+
+  const cornerText = size === 'sm' ? 'text-xs' : size === 'lg' ? 'text-base' : 'text-sm';
+  const centerText = size === 'sm' ? 'text-lg' : size === 'lg' ? 'text-2xl' : 'text-xl';
+
+  return (
+    <motion.div
+      custom={index}
+      variants={flipOnMount ? cardFlipVariants : cardDealVariants}
+      initial="initial"
+      animate="animate"
+      whileHover={onClick ? { y: -6 } : undefined}
+      onClick={onClick}
+      style={{ perspective: 800 }}
+      className={`relative rounded bg-[#F8F9FA] flex flex-col justify-between select-none ${dims} ${
+        isRed ? 'text-[#C92A2A]' : 'text-[#111319]'
+      } ${
+        size === 'lg'
+          ? 'shadow-[0_12px_24px_rgba(0,0,0,0.7)]'
+          : 'shadow-[0_6px_14px_rgba(0,0,0,0.6)]'
+      } ${selected ? 'ring-2 ring-primary -translate-y-2' : ''} ${
+        onClick ? 'cursor-pointer' : ''
+      } ${className}`}
+    >
+      <div className="leading-none text-left">
+        <div className={`font-label-action font-bold ${cornerText}`}>{rankText}</div>
+        <div className="text-[11px] -mt-0.5">{suitGlyph}</div>
+      </div>
+
+      <div className={`text-center font-display-hero leading-none ${centerText}`}>{suitGlyph}</div>
+
+      <div className="leading-none text-right rotate-180">
+        <div className={`font-label-action font-bold ${cornerText}`}>{rankText}</div>
+        <div className="text-[11px] -mt-0.5">{suitGlyph}</div>
+      </div>
+
+      {badge && (
+        <span className="absolute -top-2 left-1/2 -translate-x-1/2 bg-primary text-on-primary font-label-fine text-[8px] px-1.5 py-0.5 rounded-full uppercase tracking-wider font-bold shadow">
+          {badge}
+        </span>
+      )}
+    </motion.div>
+  );
+}
+
+export function CardBack({ count = 2 }: { count?: number }) {
+  return (
+    <div className="flex -space-x-2 ml-auto">
+      {Array.from({ length: count }).map((_, idx) => (
+        <div
+          key={idx}
+          className="w-4 h-6 rounded-[2px] bg-surface-container-highest border border-outline-variant/40 shadow-sm flex items-center justify-center"
+        >
+          <div className="w-2 h-3 rounded-[1px] border border-primary/25" />
+        </div>
+      ))}
+    </div>
+  );
+}
+

@@ -1,0 +1,184 @@
+import { useGameStore } from '../../store/useGameStore';
+import { useActions } from '../../hooks/useActions';
+import { PlayingCard } from '../table/PlayingCard';
+import { MaterialIcon } from '../shared/MaterialIcon';
+import { DiscardTray } from '../modes/DiscardTray';
+import { PartitionTray } from '../modes/PartitionTray';
+import { TimerRing } from '../seats/TimerRing';
+
+export function HeroZone() {
+  const room = useGameStore((s) => s.room);
+  const session = useGameStore((s) => s.session);
+  const myCards = useGameStore((s) => s.myCards);
+  const setRebuyModalOpen = useGameStore((s) => s.setRebuyModalOpen);
+  const { showCards } = useActions();
+
+  if (!room || !session) return null;
+
+  const me = room.players.find((p) => p.player_id === session.playerId);
+  if (!me) return null;
+
+  const hand = room.hand;
+  const phase = hand?.phase;
+  const inHand = me.status === 'seated' || me.status === 'all_in';
+  const isMyTurn = hand?.active_player_id === me.player_id;
+  const isDealer = room.dealer_seat === me.seat_index;
+
+  const showDiscardTray =
+    phase === 'discard' && inHand && !me.has_acted_intermediate && myCards.length === 3;
+  const showPartitionTray =
+    phase === 'partition' && inHand && !me.has_acted_intermediate && myCards.length === 5;
+
+  const isPostRound = room.status === 'between_hands' || room.status === 'rabbit_vote';
+  const alreadyRevealed = Boolean(hand?.showdown_result?.revealed_hands?.[me.player_id]);
+  const canShowCards = isPostRound && myCards.length > 0 && !alreadyRevealed;
+
+  const initials = me.display_name
+    .split(/\s+/)
+    .map((w) => w[0])
+    .join('')
+    .slice(0, 2)
+    .toUpperCase();
+
+  const isBusted = me.stack <= 0 && !room.is_locked;
+
+  return (
+    <div className="absolute -bottom-11 left-1/2 -translate-x-1/2 flex flex-col items-center z-40">
+      {/* Hero Bet Pill & Dealer Puck above cards */}
+      {(me.current_bet > 0 || isDealer) && (
+        <div className="flex items-center gap-1.5 mb-2">
+          {me.current_bet > 0 && (
+            <div className="bg-surface-container-lowest/90 px-2.5 py-0.5 rounded-full flex items-center gap-1.5 shadow-md border border-outline-variant/30">
+              <span className="w-2 h-2 rounded-full bg-primary" />
+              <span className="font-stack-counter text-xs text-primary font-bold">
+                {me.current_bet.toLocaleString()}
+              </span>
+            </div>
+          )}
+          {isDealer && (
+            <div className="w-5 h-5 rounded-full bg-primary text-on-primary font-bold font-label-fine text-[10px] flex items-center justify-center shadow-lg">
+              D
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Bottom-tray intermediate UIs (non-blocking so table/board/seats remain visible) */}
+      {showDiscardTray ? (
+        <DiscardTray cards={myCards} />
+      ) : showPartitionTray ? (
+        <PartitionTray cards={myCards} />
+      ) : (
+        <>
+          {/* Fanned Hole Cards */}
+          {myCards.length > 0 && (
+            <div
+              className={`flex items-center -space-x-3 mb-2 transition-opacity ${
+                me.status === 'folded' ? 'opacity-40 grayscale' : ''
+              }`}
+            >
+              {myCards.map((card, idx) => {
+                const mid = (myCards.length - 1) / 2;
+                const angle = (idx - mid) * 6;
+                return (
+                  <div
+                    key={`${hand?.hand_number}-${card.code}`}
+                    style={{ transform: `rotate(${angle}deg)` }}
+                    className="origin-bottom transition-transform hover:-translate-y-2"
+                  >
+                    <PlayingCard card={card} size="lg" index={idx} />
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Hand Strength & Optional Show Cards Post-Round */}
+          <div className="flex items-center gap-2 -mt-2 mb-1.5 z-10">
+            {hand?.hero_hint && me.status !== 'folded' && (
+              <div className="bg-secondary-container/85 px-space-sm py-0.5 rounded-full shadow-md flex items-center gap-1.5 border border-secondary/30">
+                <span className="w-1.5 h-1.5 rounded-full bg-secondary" />
+                <span className="font-label-fine text-[10px] text-secondary-fixed uppercase tracking-wider font-semibold">
+                  {hand.hero_hint}
+                </span>
+              </div>
+            )}
+
+            {canShowCards && (
+              <button
+                type="button"
+                onClick={showCards}
+                className="bg-surface-container-lowest/95 hover:bg-primary-container text-primary hover:text-on-primary px-2.5 py-0.5 rounded-full shadow-md flex items-center gap-1 border border-primary/50 font-label-fine text-[10px] uppercase tracking-wider font-bold transition-colors"
+              >
+                <MaterialIcon name="visibility" className="text-[13px]" />
+                <span>Show Cards</span>
+              </button>
+            )}
+          </div>
+        </>
+      )}
+
+      {/* Hero Player Profile HUD Badge */}
+      <div
+        className={`bg-surface-container-high/95 backdrop-blur-md px-space-md py-1.5 rounded-xl flex items-center gap-space-md shadow-[0_10px_30px_rgba(0,0,0,0.9)] min-w-[220px] border ${
+          isMyTurn ? 'border-primary shadow-[0_0_20px_rgba(242,202,80,0.25)]' : 'border-outline-variant/30'
+        }`}
+      >
+        <div className="relative">
+          {isMyTurn ? (
+            <TimerRing initials={initials} isTurnActive />
+          ) : (
+            <div className="w-10 h-10 rounded-full bg-surface-container-lowest flex items-center justify-center font-label-action text-sm font-bold text-primary ring-1 ring-primary/30">
+              {initials}
+            </div>
+          )}
+          {me.is_host && (
+            <span
+              className="absolute -top-1 -right-1 bg-primary text-on-primary rounded-full w-4 h-4 flex items-center justify-center text-[10px] shadow"
+              title="Table Host"
+            >
+              <MaterialIcon name="crown" className="text-[11px]" />
+            </span>
+          )}
+        </div>
+
+        <div className="flex flex-col">
+          <span className="font-label-action text-xs text-on-surface font-semibold tracking-wide">
+            {me.display_name} (You)
+          </span>
+          <div className="flex items-baseline gap-1.5">
+            <span className="font-label-fine text-[9px] uppercase tracking-wider text-outline">
+              Stack
+            </span>
+            <span className="font-stack-counter text-sm text-primary font-bold tracking-tight">
+              {me.stack.toLocaleString()}
+            </span>
+            {me.pending_stack_delta !== 0 && (
+              <span className="font-label-fine text-[9px] text-secondary">
+                ({me.pending_stack_delta > 0 ? '+' : ''}
+                {me.pending_stack_delta} next)
+              </span>
+            )}
+          </div>
+        </div>
+
+        {isBusted && me.pending_rebuy_request === null && (
+          <button
+            type="button"
+            onClick={() => setRebuyModalOpen(true)}
+            className="ml-auto px-2.5 py-1 rounded bg-primary-container hover:bg-primary text-on-primary font-label-action text-[10px] uppercase font-bold tracking-wider transition-colors"
+          >
+            Rebuy
+          </button>
+        )}
+
+        {me.pending_rebuy_request !== null && (
+          <span className="ml-auto px-2 py-0.5 rounded bg-secondary-container text-secondary-fixed font-label-fine text-[9px] uppercase">
+            Rebuy Pending
+          </span>
+        )}
+      </div>
+    </div>
+  );
+}
+

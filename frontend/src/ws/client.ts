@@ -1,0 +1,264 @@
+import { useGameStore } from '../store/useGameStore';
+import { Card, ChatMessage, RoomProjection, TimerKind } from '../store/types';
+import { clearStoredSession, loadStoredSession, WSEnvelope } from './protocol';
+
+class AntehausWSClient {
+  private ws: WebSocket | null = null;
+  private reconnectTimer: number | null = null;
+  private shouldReconnect = true;
+  private pendingQueue: Array<{ type: string; payload: Record<string, unknown> }> = [];
+  private soundHooks: {
+    onDeal?: () => void;
+    onChip?: () => void;
+    onTurn?: () => void;
+  } = {};
+
+  registerSoundHooks(hooks: { onDeal?: () => void; onChip?: () => void; onTurn?: () => void }): void {
+    this.soundHooks = hooks;
+  }
+
+  connect(): void {
+    if (this.ws && (this.ws.readyState === WebSocket.OPEN || this.ws.readyState === WebSocket.CONNECTING)) {
+      return;
+    }
+
+    const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const url = `${proto}//${window.location.host}/ws`;
+    const ws = new WebSocket(url);
+    this.ws = ws;
+
+    ws.onopen = () => {
+      const store = useGameStore.getState();
+      store.setConnected(true, false);
+
+      // Flush stored session resume if present and not overridden by ?room= for a different room
+      const stored = loadStoredSession();
+      const urlRoom = new URLSearchParams(window.location.search).get('room')?.toUpperCase();
+      if (stored && (!urlRoom || urlRoom === stored.roomCode)) {
+        this.send('session:resume', {
+          room_code: stored.roomCode,
+          session_token: stored.sessionToken,
+        });
+      }
+
+      while (this.pendingQueue.length > 0) {
+        const next = this.pendingQueue.shift();
+        if (next) this.send(next.type, next.payload);
+      }
+    };
+
+    ws.onmessage = (event) => {
+      try {
+        const msg = JSON.parse(event.data) as WSEnvelope;
+        this.handleIncoming(msg);
+      } catch {
+        // ignore malformed frames
+      }
+    };
+
+    ws.onclose = () => {
+      const store = useGameStore.getState();
+      store.setConnected(false, this.shouldReconnect);
+      this.ws = null;
+      if (this.shouldReconnect) {
+        if (this.reconnectTimer) window.clearTimeout(this.reconnectTimer);
+        this.reconnectTimer = window.setTimeout(() => this.connect(), 1500);
+      }
+    };
+  }
+
+  send(type: string, payload: Record<string, unknown> = {}): void {
+    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
+      this.pendingQueue.push({ type, payload });
+      this.connect();
+      return;
+    }
+    this.ws.send(JSON.stringify({ type, payload, ts: Date.now() }));
+  }
+
+  private handleIncoming(msg: WSEnvelope): void {
+    const store = useGameStore.getState();
+    const p = msg.payload as Record<string, unknown>;
+
+    switch (msg.type) {
+      case 'room:created': {
+        const roomState = p.room_state as RoomProjection;
+        const me = roomState.players.find((pl) => pl.player_id === p.player_id);
+        store.setSession({
+          roomCode: String(p.room_code),
+          playerId: String(p.player_id),
+          sessionToken: String(p.session_token),
+          displayName: me?.display_name ?? 'Host',
+        });
+        store.setPendingStatus('none');
+        store.applyRoomState(roomState);
+        store.pushToast(`Private room ${p.room_code} opened`, 'gold');
+        break;
+      }
+
+      case 'room:joined': {
+        const stored = loadStoredSession();
+        store.setSession({
+          roomCode: String(p.room_code),
+          playerId: String(p.player_id),
+          sessionToken: String(p.session_token),
+          displayName: stored?.displayName ?? 'Guest',
+        });
+        store.setPendingStatus('pending');
+        break;
+      }
+
+      case 'session:resumed': {
+        const roomState = p.room_state as RoomProjection;
+        const playerId = String(p.player_id);
+        const me = roomState.players.find((pl) => pl.player_id === playerId);
+        const prev = loadStoredSession();
+        if (prev) {
+          store.setSession({
+            ...prev,
+            roomCode: String(p.room_code),
+            playerId,
+            displayName: me?.display_name ?? prev.displayName,
+          });
+        }
+        store.setPendingStatus(p.status === 'pending' ? 'pending' : 'none');
+        store.applyRoomState(roomState);
+        break;
+      }
+
+      case 'room:state': {
+        store.applyRoomState(p.room_projection as RoomProjection);
+        break;
+      }
+
+      case 'player:knocked': {
+        store.pushToast(`${p.display_name} knocked to join`, 'gold');
+        break;
+      }
+
+      case 'player:rebuy_requested': {
+        store.pushToast(`${p.display_name} requested $${Number(p.amount).toLocaleString()} rebuy`, 'gold');
+        break;
+      }
+
+      case 'player:approved': {
+        const myId = store.session?.playerId;
+        if (p.player_id === myId) {
+          store.setPendingStatus('none');
+          store.pushToast(
+            p.staged_for_next_hand
+              ? 'Approved! You will be dealt into the next hand.'
+              : 'Approved! Welcome to the table.',
+            'gold'
+          );
+        }
+        break;
+      }
+
+      case 'player:rejected': {
+        if (p.player_id === store.session?.playerId) {
+          clearStoredSession();
+          store.setSession(null);
+          store.setPendingStatus('rejected');
+        }
+        break;
+      }
+
+      case 'player:kicked': {
+        if (p.player_id === store.session?.playerId) {
+          clearStoredSession();
+          store.setSession(null);
+          store.setPendingStatus('kicked');
+        }
+        break;
+      }
+
+      case 'hand:start': {
+        this.soundHooks.onDeal?.();
+        store.setMyCards((p.your_cards as Card[]) ?? []);
+        store.setMyRabbitVote(null);
+        store.applyRoomState(p.room_state as RoomProjection);
+        break;
+      }
+
+      case 'hand:deal_community': {
+        this.soundHooks.onDeal?.();
+        break;
+      }
+
+      case 'hand:action': {
+        if (Number(p.amount) > 0) {
+          this.soundHooks.onChip?.();
+        }
+        break;
+      }
+
+      case 'hand:turn': {
+        const targetId = String(p.player_id);
+        if (targetId === store.session?.playerId) {
+          this.soundHooks.onTurn?.();
+        }
+        store.setTimerSnapshot('turn', Number(p.timer_ms), Number(p.timer_ms), targetId, false);
+        break;
+      }
+
+      case 'hand:phase': {
+        const phase = String(p.phase) as TimerKind;
+        store.setTimerSnapshot(phase, Number(p.timer_ms), Number(p.timer_ms), null, false);
+        break;
+      }
+
+      case 'hand:discard_done': {
+        if (p.player_id === store.session?.playerId && Array.isArray(p.your_remaining_cards)) {
+          store.setMyCards(p.your_remaining_cards as Card[]);
+        }
+        break;
+      }
+
+      case 'game:paused': {
+        store.setPaused(true, Number(p.remaining_ms), (p.timer_kind as TimerKind) ?? null);
+        store.pushToast('Table paused by host', 'gold');
+        break;
+      }
+
+      case 'game:resumed': {
+        store.setPaused(false, Number(p.remaining_ms), (p.timer_kind as TimerKind) ?? null);
+        store.pushToast('Table resumed', 'info');
+        break;
+      }
+
+      case 'vote:rabbit_start': {
+        store.setMyRabbitVote(null);
+        store.setTimerSnapshot('rabbit_vote', Number(p.timeout_ms), Number(p.timeout_ms), null, false);
+        break;
+      }
+
+      case 'vote:rabbit_result': {
+        if (p.passed) {
+          this.soundHooks.onDeal?.();
+          store.pushToast('Rabbit Hunt passed — un-dealt cards revealed!', 'gold');
+        }
+        break;
+      }
+
+      case 'chat:message': {
+        store.addChatMessage(p as unknown as ChatMessage);
+        break;
+      }
+
+      case 'error': {
+        const code = String(p.code ?? '');
+        const message = String(p.message ?? 'Unexpected error');
+        if (code === 'SESSION_EXPIRED') {
+          store.resetAll();
+        } else {
+          store.setError(message);
+          store.pushToast(message, 'error');
+        }
+        break;
+      }
+    }
+  }
+}
+
+export const wsClient = new AntehausWSClient();

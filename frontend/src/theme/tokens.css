@@ -1,0 +1,76 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --bg-deepest: #0b0e13;
+  --bg-deep: #111319;
+  --bg-base: #191c21;
+  --bg-elevated: #1d2025;
+  --bg-high: #272a30;
+  --bg-highest: #32353b;
+  --bg-bright: #36393f;
+
+  --gold-primary: #f2ca50;
+  --gold-container: #d4af37;
+  --gold-on: #3c2f00;
+  --gold-dim: #e9c349;
+
+  --emerald-primary: #a6d0bd;
+  --emerald-container: #274e40;
+  --emerald-on: #0e372a;
+
+  --felt-dark: #0c281e;
+  --felt-mid: #103427;
+  --felt-light: #163f31;
+
+  --rose-tertiary: #ffbec0;
+  --rose-container: #ff949a;
+  --error: #ffb4ab;
+  --error-container: #93000a;
+
+  --outline: #99907c;
+  --outline-variant: #4d4635;
+  --on-surface: #e1e2e9;
+  --on-surface-variant: #d0c5af;
+
+  --card-white: #f8f9fa;
+  --card-black: #111319;
+  --card-red: #c92a2a;
+}
+
+@layer base {
+  html,
+  body {
+    margin: 0;
+    padding: 0;
+    overscroll-behavior: none;
+    background-color: var(--bg-deepest);
+    color: var(--on-surface);
+  }
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(153, 144, 124, 0.25);
+  border-radius: 9999px;
+}
+
+.material-symbols-outlined {
+  font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+  line-height: 1;
+  user-select: none;
+}
+
+.material-symbols-filled {
+  font-variation-settings: 'FILL' 1, 'wght' 500, 'GRAD' 0, 'opsz' 24;
+}
+
