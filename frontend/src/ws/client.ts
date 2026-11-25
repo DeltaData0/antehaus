@@ -23,7 +23,8 @@ class AntehausWSClient {
     }
 
     const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const url = `${proto}//${window.location.host}/ws`;
+    const envWsUrl = (import.meta as unknown as { env?: Record<string, string> }).env?.VITE_WS_URL;
+    const url = envWsUrl || `${proto}//${window.location.host}/ws`;
     const ws = new WebSocket(url);
     this.ws = ws;
 
