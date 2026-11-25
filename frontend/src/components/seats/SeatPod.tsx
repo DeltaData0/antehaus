@@ -1,15 +1,17 @@
 import { motion } from 'motion/react';
-import { PlayerProjection } from '../../store/types';
+import { Card, PlayerProjection, ShowdownPayload } from '../../store/types';
 import { CardBack, PlayingCard } from '../table/PlayingCard';
 import { TimerRing } from './TimerRing';
 import { chipMoveVariants } from '../../animations/presets';
+
+type RevealedHand = ShowdownPayload['revealed_hands'][string];
 
 interface SeatPodProps {
   player: PlayerProjection;
   isActiveTurn: boolean;
   isDealer: boolean;
   isWinner: boolean;
-  revealedCards?: { cards: import('../../store/types').Card[] };
+  revealedCards?: RevealedHand;
 }
 
 export function SeatPod({
@@ -31,14 +33,50 @@ export function SeatPod({
   const isWaitingNext = player.status === 'waiting_next_hand';
   const isAllIn = player.status === 'all_in';
 
+  const hasPartitionedReveal = Boolean(
+    revealedCards &&
+      ((revealedCards.tp_hand && revealedCards.tp_hand.length > 0) ||
+        (revealedCards.he_hand && revealedCards.he_hand.length > 0))
+  );
+  const tpCards: Card[] = hasPartitionedReveal ? (revealedCards?.tp_hand ?? []) : [];
+  const pokerCards: Card[] = hasPartitionedReveal
+    ? (revealedCards?.he_hand ?? [])
+    : (revealedCards?.cards ?? []);
+  const hasAnyReveal = tpCards.length > 0 || pokerCards.length > 0;
+
   return (
     <motion.div
       initial={{ scale: 0.85, opacity: 0 }}
-      animate={{ scale: 1, opacity: isFolded || isSittingOut ? 0.6 : 1 }}
+      animate={{ scale: 1, opacity: isFolded || isSittingOut ? (hasAnyReveal ? 0.85 : 0.6) : 1 }}
       className="flex flex-col items-center"
     >
+      {/* Poker Hand displayed on the table above the pillbox (all game modes) */}
+      {pokerCards.length > 0 && (
+        <div
+          className={`flex items-center -space-x-2.5 md:-space-x-2 mb-1.5 z-10 transition-opacity ${
+            isFolded ? 'opacity-65' : ''
+          }`}
+        >
+          {pokerCards.slice(0, 5).map((c, idx) => {
+            const mid = (Math.min(pokerCards.length, 5) - 1) / 2;
+            const angle = (idx - mid) * 5;
+            return (
+              <div
+                key={c.code}
+                style={{ transform: `rotate(${angle}deg)` }}
+                className="origin-bottom flex-shrink-0"
+              >
+                <PlayingCard card={c} size="sm" index={idx} />
+              </div>
+            );
+          })}
+        </div>
+      )}
+
       <div
-        className={`relative px-1 md:px-space-sm py-1 md:py-1.5 rounded-lg flex items-center gap-1 md:gap-space-sm min-w-[100px] md:min-w-[148px] max-w-[130px] md:max-w-[185px] border transition-all ${
+        className={`relative px-1.5 md:px-space-sm py-1 md:py-1.5 rounded-lg flex items-center gap-1 md:gap-space-sm min-w-[100px] md:min-w-[148px] ${
+          tpCards.length > 0 ? 'max-w-[175px] md:max-w-[235px]' : 'max-w-[135px] md:max-w-[185px]'
+        } border transition-all ${
           isActiveTurn
             ? 'bg-surface-container border-primary/70 shadow-[0_12px_28px_rgba(0,0,0,0.85),0_0_16px_rgba(242,202,80,0.22)]'
             : isWinner
@@ -69,11 +107,11 @@ export function SeatPod({
             >
               {player.display_name}
             </span>
-            {isActiveTurn && <span className="w-1.5 h-1.5 rounded-full bg-primary animate-ping" />}
+            {isActiveTurn && <span className="w-1.5 h-1.5 rounded-full bg-primary animate-ping flex-shrink-0" />}
             {!player.connected && (
               <span
                 title="Reconnecting"
-                className="w-1.5 h-1.5 rounded-full bg-error"
+                className="w-1.5 h-1.5 rounded-full bg-error flex-shrink-0"
               />
             )}
           </div>
@@ -86,37 +124,46 @@ export function SeatPod({
           </span>
         </div>
 
-        {/* Status badges or cards */}
-        {isFolded ? (
-          <div className="ml-auto bg-surface-container-highest px-1.5 py-0.5 rounded text-[9px] font-label-fine uppercase text-on-surface-variant font-bold">
-            FOLD
-          </div>
-        ) : isSittingOut ? (
-          <div className="ml-auto bg-surface-container-highest px-1.5 py-0.5 rounded text-[9px] font-label-fine uppercase text-outline font-bold">
-            {player.stack <= 0 ? 'BUST' : 'OUT'}
-          </div>
-        ) : isWaitingNext ? (
-          <div className="ml-auto bg-secondary-container/70 px-1.5 py-0.5 rounded text-[8px] font-label-fine uppercase text-secondary-fixed font-bold">
-            NEXT
-          </div>
-        ) : revealedCards?.cards?.length ? (
-          <div className="flex -space-x-1.5 ml-auto">
-            {revealedCards.cards.slice(0, 5).map((c) => (
+        {/* Teen Patti hand stays in the pillbox; otherwise status badges or face-down backs */}
+        {tpCards.length > 0 ? (
+          <div
+            className="flex -space-x-1 md:-space-x-1.5 ml-auto flex-shrink-0"
+            title="Teen Patti Hand"
+          >
+            {tpCards.slice(0, 3).map((c) => (
               <PlayingCard
                 key={c.code}
                 card={c}
                 size="sm"
-                className="!w-6 !h-9 !p-0.5 [&_div]:!text-[9px] [&_div:nth-child(2)]:!text-xs"
+                className="flex-shrink-0 !w-5 !h-8 md:!w-6 md:!h-9 !p-0.5 [&_div]:!text-[8px] md:[&_div]:!text-[9px] [&_div:nth-child(2)]:!text-[10px] md:[&_div:nth-child(2)]:!text-xs"
               />
             ))}
           </div>
-        ) : player.card_count > 0 ? (
+        ) : isFolded ? (
+          <div className="ml-auto bg-surface-container-highest px-1.5 py-0.5 rounded text-[9px] font-label-fine uppercase text-on-surface-variant font-bold flex-shrink-0">
+            FOLD
+          </div>
+        ) : isSittingOut ? (
+          <div className="ml-auto bg-surface-container-highest px-1.5 py-0.5 rounded text-[9px] font-label-fine uppercase text-outline font-bold flex-shrink-0">
+            {player.stack <= 0 ? 'BUST' : 'OUT'}
+          </div>
+        ) : isWaitingNext ? (
+          <div className="ml-auto bg-secondary-container/70 px-1.5 py-0.5 rounded text-[8px] font-label-fine uppercase text-secondary-fixed font-bold flex-shrink-0">
+            NEXT
+          </div>
+        ) : !hasAnyReveal && player.card_count > 0 ? (
           <CardBack count={Math.min(player.card_count, 5)} />
         ) : null}
 
         {isAllIn && (
           <span className="absolute -top-2 left-2 bg-error-container text-on-error-container border border-error/50 font-label-fine text-[8px] px-1.5 py-0.5 rounded-full font-bold uppercase tracking-wider">
             All-In
+          </span>
+        )}
+
+        {tpCards.length > 0 && (isFolded || isSittingOut) && (
+          <span className="absolute -bottom-2 right-2 bg-surface-container-highest text-outline border border-outline-variant/40 font-label-fine text-[8px] px-1.5 py-0.5 rounded-full font-bold uppercase tracking-wider">
+            {isFolded ? 'FOLD' : player.stack <= 0 ? 'BUST' : 'OUT'}
           </span>
         )}
       </div>
