@@ -52,13 +52,13 @@ export function PlayingCard({
 
   const dims =
     size === 'sm'
-      ? 'w-11 h-16 p-1'
+      ? 'w-8 h-12 md:w-11 md:h-16 p-0.5 md:p-1'
       : size === 'lg'
-        ? 'w-16 h-24 p-2'
-        : 'w-14 h-20 p-1.5';
+        ? 'w-12 h-[72px] md:w-16 md:h-24 p-1.5 md:p-2'
+        : 'w-10 h-14 md:w-14 md:h-20 p-1 md:p-1.5';
 
-  const cornerText = size === 'sm' ? 'text-xs' : size === 'lg' ? 'text-base' : 'text-sm';
-  const centerText = size === 'sm' ? 'text-lg' : size === 'lg' ? 'text-2xl' : 'text-xl';
+  const cornerText = size === 'sm' ? 'text-[10px] md:text-xs' : size === 'lg' ? 'text-sm md:text-base' : 'text-xs md:text-sm';
+  const centerText = size === 'sm' ? 'text-base md:text-lg' : size === 'lg' ? 'text-xl md:text-2xl' : 'text-lg md:text-xl';
 
   return (
     <motion.div
@@ -102,13 +102,13 @@ export function PlayingCard({
 
 export function CardBack({ count = 2 }: { count?: number }) {
   return (
-    <div className="flex -space-x-2 ml-auto">
+    <div className={`flex ${count > 3 ? '-space-x-2.5 md:-space-x-2' : '-space-x-2'} ml-auto flex-shrink-0`}>
       {Array.from({ length: count }).map((_, idx) => (
         <div
           key={idx}
-          className="w-4 h-6 rounded-[2px] bg-surface-container-highest border border-outline-variant/40 shadow-sm flex items-center justify-center"
+          className="w-3.5 h-5 md:w-4 md:h-6 rounded-[2px] bg-surface-container-highest border border-outline-variant/40 shadow-sm flex items-center justify-center flex-shrink-0"
         >
-          <div className="w-2 h-3 rounded-[1px] border border-primary/25" />
+          <div className="w-1.5 h-2.5 md:w-2 md:h-3 rounded-[1px] border border-primary/25" />
         </div>
       ))}
     </div>

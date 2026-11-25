@@ -49,35 +49,35 @@ export function Header() {
   return (
     <header className="fixed top-0 inset-x-0 z-50 bg-surface-container-lowest/85 backdrop-blur-xl border-b border-outline-variant/40">
       <div className="h-12 w-full px-gutter flex items-center justify-between gap-space-md">
-        <div className="flex items-center gap-space-md">
-          <div className="flex items-center gap-space-sm">
-            <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-primary to-primary-container flex items-center justify-center shadow-[0_2px_10px_rgba(242,202,80,0.25)]">
-              <svg className="w-4 h-4 text-on-primary" viewBox="0 0 100 100" fill="currentColor">
+        <div className="flex items-center gap-1.5 md:gap-space-md min-w-0">
+          <div className="flex items-center gap-1.5 md:gap-space-sm flex-shrink-0">
+            <div className="w-6 h-6 md:w-7 md:h-7 rounded-lg bg-gradient-to-br from-primary to-primary-container flex items-center justify-center shadow-[0_2px_10px_rgba(242,202,80,0.25)]">
+              <svg className="w-3.5 h-3.5 md:w-4 md:h-4 text-on-primary" viewBox="0 0 100 100" fill="currentColor">
                 <path d="M50 8 C42 28, 20 42, 20 62 C20 74, 29 82, 40 82 C46 82, 48 78, 50 73 C52 78, 54 82, 60 82 C71 82, 80 74, 80 62 C80 42, 58 28, 50 8 Z" />
                 <path d="M47 73 L41 94 L59 94 L53 73 Z" />
               </svg>
             </div>
-            <span className="font-headline-md text-title-table tracking-widest text-primary uppercase">
+            <span className="hidden sm:inline font-headline-md text-title-table tracking-widest text-primary uppercase">
               Antehaus
             </span>
           </div>
 
-          <div className="h-4 w-px bg-outline-variant/60" />
+          <div className="hidden sm:block h-4 w-px bg-outline-variant/60" />
 
-          <div className="flex items-center bg-surface-container-low px-space-sm py-1 rounded gap-space-xs border border-outline-variant/50">
-            <span className="font-label-fine text-label-fine text-on-surface-variant uppercase tracking-wider">
+          <div className="flex items-center bg-surface-container-low px-1.5 md:px-space-sm py-0.5 md:py-1 rounded gap-1 md:gap-space-xs border border-outline-variant/50">
+            <span className="hidden sm:inline font-label-fine text-label-fine text-on-surface-variant uppercase tracking-wider">
               Room
             </span>
-            <span className="font-label-action text-label-action text-primary font-semibold tracking-wider">
+            <span className="font-label-action text-[10px] md:text-label-action text-primary font-semibold tracking-wider">
               {room.room_id}
             </span>
             <button
               type="button"
               onClick={copyInvite}
               title="Copy Invite Link"
-              className="flex items-center text-outline hover:text-primary transition-colors ml-1"
+              className="flex items-center text-outline hover:text-primary transition-colors ml-0.5"
             >
-              <MaterialIcon name={copied ? 'check' : 'content_copy'} className="text-[15px]" />
+              <MaterialIcon name={copied ? 'check' : 'content_copy'} className="text-[13px] md:text-[15px]" />
             </button>
           </div>
 
@@ -97,12 +97,12 @@ export function Header() {
           </div>
         </div>
 
-        <div className="flex items-center gap-space-sm">
+        <div className="flex items-center gap-1 md:gap-space-sm flex-shrink-0">
           <button
             type="button"
             onClick={toggleMuted}
             title={muted ? 'Unmute Audio' : 'Mute Audio'}
-            className="h-8 w-8 flex items-center justify-center rounded bg-surface-container hover:bg-surface-container-high text-on-surface-variant hover:text-on-surface transition-colors border border-outline-variant/30"
+            className="h-7 w-7 md:h-8 md:w-8 flex items-center justify-center rounded bg-surface-container hover:bg-surface-container-high text-on-surface-variant hover:text-on-surface transition-colors border border-outline-variant/30"
           >
             <MaterialIcon name={muted ? 'volume_off' : 'volume_up'} className="text-[18px]" />
           </button>
@@ -157,10 +157,10 @@ export function Header() {
             </button>
           )}
 
-          <div className="h-4 w-px bg-outline-variant/60 ml-1" />
+          <div className="hidden sm:block h-4 w-px bg-outline-variant/60 ml-0.5" />
           <div
             title={session?.displayName ?? 'Player'}
-            className="w-8 h-8 rounded-full bg-surface-container-high flex items-center justify-center ring-1 ring-primary/40 font-label-action text-xs text-primary font-bold"
+            className="w-7 h-7 md:w-8 md:h-8 rounded-full bg-surface-container-high flex items-center justify-center ring-1 ring-primary/40 font-label-action text-[10px] md:text-xs text-primary font-bold"
           >
             {initials}
           </div>

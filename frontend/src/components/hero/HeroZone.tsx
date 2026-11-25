@@ -33,6 +33,12 @@ export function HeroZone() {
   const alreadyRevealed = Boolean(hand?.showdown_result?.revealed_hands?.[me.player_id]);
   const canShowCards = isPostRound && myCards.length > 0 && !alreadyRevealed;
 
+  const hasPartitionedSplit = Boolean(
+    me.tp_hand && me.tp_hand.length === 3 && me.he_hand && me.he_hand.length === 2
+  );
+  const heroPokerCards = hasPartitionedSplit ? me.he_hand! : myCards;
+  const heroTpCards = hasPartitionedSplit ? me.tp_hand! : [];
+
   const initials = me.display_name
     .split(/\s+/)
     .map((w) => w[0])
@@ -43,7 +49,7 @@ export function HeroZone() {
   const isBusted = me.stack <= 0 && !room.is_locked;
 
   return (
-    <div className="absolute -bottom-11 left-1/2 -translate-x-1/2 flex flex-col items-center z-40">
+    <div className="absolute -bottom-14 md:-bottom-11 left-1/2 -translate-x-1/2 flex flex-col items-center z-40">
       {/* Hero Bet Pill & Dealer Puck above cards */}
       {(me.current_bet > 0 || isDealer) && (
         <div className="flex items-center gap-1.5 mb-2">
@@ -70,15 +76,15 @@ export function HeroZone() {
         <PartitionTray cards={myCards} />
       ) : (
         <>
-          {/* Fanned Hole Cards */}
-          {myCards.length > 0 && (
+          {/* Fanned Poker / Hole Cards above the pillbox */}
+          {heroPokerCards.length > 0 && (
             <div
               className={`flex items-center -space-x-3 mb-2 transition-opacity ${
                 me.status === 'folded' ? 'opacity-40 grayscale' : ''
               }`}
             >
-              {myCards.map((card, idx) => {
-                const mid = (myCards.length - 1) / 2;
+              {heroPokerCards.map((card, idx) => {
+                const mid = (heroPokerCards.length - 1) / 2;
                 const angle = (idx - mid) * 6;
                 return (
                   <div
@@ -120,7 +126,7 @@ export function HeroZone() {
 
       {/* Hero Player Profile HUD Badge */}
       <div
-        className={`bg-surface-container-high/95 backdrop-blur-md px-space-md py-1.5 rounded-xl flex items-center gap-space-md shadow-[0_10px_30px_rgba(0,0,0,0.9)] min-w-[220px] border ${
+        className={`bg-surface-container-high/95 backdrop-blur-md px-2 md:px-space-md py-1 md:py-1.5 rounded-xl flex items-center gap-2 md:gap-space-md shadow-[0_10px_30px_rgba(0,0,0,0.9)] min-w-[180px] md:min-w-[220px] border ${
           isMyTurn ? 'border-primary shadow-[0_0_20px_rgba(242,202,80,0.25)]' : 'border-outline-variant/30'
         }`}
       >
@@ -128,7 +134,7 @@ export function HeroZone() {
           {isMyTurn ? (
             <TimerRing initials={initials} isTurnActive />
           ) : (
-            <div className="w-10 h-10 rounded-full bg-surface-container-lowest flex items-center justify-center font-label-action text-sm font-bold text-primary ring-1 ring-primary/30">
+            <div className="w-8 h-8 md:w-10 md:h-10 rounded-full bg-surface-container-lowest flex items-center justify-center font-label-action text-xs md:text-sm font-bold text-primary ring-1 ring-primary/30">
               {initials}
             </div>
           )}
@@ -162,18 +168,47 @@ export function HeroZone() {
           </div>
         </div>
 
+        {heroTpCards.length > 0 && (
+          <div
+            className={`flex items-center gap-1.5 ml-auto flex-shrink-0 transition-opacity ${
+              me.status === 'folded' ? 'opacity-40 grayscale' : ''
+            }`}
+            title="Your Teen Patti Hand"
+          >
+            <span className="font-label-fine text-[8px] uppercase tracking-wider text-primary/70 font-bold">
+              TP
+            </span>
+            <div className="flex -space-x-1.5 flex-shrink-0">
+              {heroTpCards.map((card) => (
+                <PlayingCard
+                  key={`${hand?.hand_number}-tp-${card.code}`}
+                  card={card}
+                  size="sm"
+                  className="flex-shrink-0 !w-6 !h-9 md:!w-7 md:!h-10 !p-0.5 [&_div]:!text-[9px] md:[&_div]:!text-[10px] [&_div:nth-child(2)]:!text-[11px] md:[&_div:nth-child(2)]:!text-xs"
+                />
+              ))}
+            </div>
+          </div>
+        )}
+
         {isBusted && me.pending_rebuy_request === null && (
           <button
             type="button"
             onClick={() => setRebuyModalOpen(true)}
-            className="ml-auto px-2.5 py-1 rounded bg-primary-container hover:bg-primary text-on-primary font-label-action text-[10px] uppercase font-bold tracking-wider transition-colors"
+            className={`${
+              heroTpCards.length > 0 ? 'ml-1' : 'ml-auto'
+            } px-2.5 py-1 rounded bg-primary-container hover:bg-primary text-on-primary font-label-action text-[10px] uppercase font-bold tracking-wider transition-colors flex-shrink-0`}
           >
             Rebuy
           </button>
         )}
 
         {me.pending_rebuy_request !== null && (
-          <span className="ml-auto px-2 py-0.5 rounded bg-secondary-container text-secondary-fixed font-label-fine text-[9px] uppercase">
+          <span
+            className={`${
+              heroTpCards.length > 0 ? 'ml-1' : 'ml-auto'
+            } px-2 py-0.5 rounded bg-secondary-container text-secondary-fixed font-label-fine text-[9px] uppercase flex-shrink-0`}
+          >
             Rebuy Pending
           </span>
         )}

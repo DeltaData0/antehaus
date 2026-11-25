@@ -1,9 +1,14 @@
 import { useGameStore } from '../../store/useGameStore';
+import { useMobile } from '../../hooks/useMobile';
 import { SeatPod } from './SeatPod';
 import { MaterialIcon } from '../shared/MaterialIcon';
 
-/** Clockwise visual slots starting at 1 (slot 0 is bottom-center HeroZone). */
-const VISUAL_SLOTS: Record<number, string> = {
+/**
+ * Desktop: Clockwise visual slots around horizontal oval.
+ * Mobile: Rearranged around vertical table (portrait).
+ * Slot 0 = HeroZone (bottom-center), not in this map.
+ */
+const DESKTOP_SLOTS: Record<number, string> = {
   1: 'absolute -bottom-5 left-[18%] z-20',
   2: 'absolute top-1/2 -left-6 -translate-y-1/2 z-20',
   3: 'absolute -top-6 left-[18%] z-20',
@@ -11,6 +16,16 @@ const VISUAL_SLOTS: Record<number, string> = {
   5: 'absolute -top-6 right-[18%] z-20',
   6: 'absolute top-1/2 -right-6 -translate-y-1/2 z-20',
   7: 'absolute -bottom-5 right-[18%] z-20',
+};
+
+const MOBILE_SLOTS: Record<number, string> = {
+  1: 'absolute -bottom-6 left-[2%] z-20',
+  2: 'absolute top-[62%] -left-4 -translate-y-1/2 z-20',
+  3: 'absolute top-[25%] -left-4 -translate-y-1/2 z-20',
+  4: 'absolute -top-6 left-1/2 -translate-x-1/2 z-30',
+  5: 'absolute top-[25%] -right-4 -translate-y-1/2 z-20',
+  6: 'absolute top-[62%] -right-4 -translate-y-1/2 z-20',
+  7: 'absolute -bottom-6 right-[2%] z-20',
 };
 
 export function SeatLayout() {
@@ -32,6 +47,9 @@ export function SeatLayout() {
       byVisualSlot.set(visualSlot, player);
     }
   }
+
+  const isMobile = useMobile();
+  const VISUAL_SLOTS = isMobile ? MOBILE_SLOTS : DESKTOP_SLOTS;
 
   const activeTurnId = room.hand?.active_player_id ?? null;
   const winnerIds = new Set(room.hand?.showdown_result?.winners ?? []);
@@ -57,13 +75,13 @@ export function SeatLayout() {
                 <button
                   type="button"
                   onClick={copyInvite}
-                  className="group flex flex-col items-center justify-center w-24 h-24 rounded-full bg-surface-container-lowest/60 hover:bg-surface-container-low border border-outline-variant/20 transition-all"
+                  className="group flex flex-col items-center justify-center w-14 h-14 md:w-24 md:h-24 rounded-full bg-surface-container-lowest/60 hover:bg-surface-container-low border border-outline-variant/20 transition-all"
                 >
                   <MaterialIcon
                     name="person_add"
-                    className="text-outline group-hover:text-primary transition-colors text-2xl"
+                    className="text-outline group-hover:text-primary transition-colors text-lg md:text-2xl"
                   />
-                  <span className="font-label-fine text-[9px] uppercase tracking-wider text-outline group-hover:text-primary transition-colors mt-0.5">
+                  <span className="font-label-fine text-[8px] md:text-[9px] uppercase tracking-wider text-outline group-hover:text-primary transition-colors mt-0.5">
                     Invite
                   </span>
                 </button>
@@ -71,14 +89,14 @@ export function SeatLayout() {
                 <button
                   type="button"
                   onClick={copyInvite}
-                  className="group flex items-center gap-1.5 bg-surface-container-lowest/70 hover:bg-surface-container-low px-space-sm py-1.5 rounded-lg border border-outline-variant/20 transition-all"
+                  className="group flex items-center gap-1 md:gap-1.5 bg-surface-container-lowest/70 hover:bg-surface-container-low px-1.5 md:px-space-sm py-1 md:py-1.5 rounded-lg border border-outline-variant/20 transition-all"
                 >
                   <MaterialIcon
                     name="add_circle"
-                    className="text-outline group-hover:text-primary text-[18px]"
+                    className="text-outline group-hover:text-primary text-[14px] md:text-[18px]"
                   />
-                  <span className="font-label-fine text-[10px] uppercase tracking-wider text-outline group-hover:text-primary">
-                    Empty Seat
+                  <span className="font-label-fine text-[8px] md:text-[10px] uppercase tracking-wider text-outline group-hover:text-primary">
+                    Seat
                   </span>
                 </button>
               )}

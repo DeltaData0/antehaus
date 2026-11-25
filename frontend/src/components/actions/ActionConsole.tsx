@@ -37,7 +37,7 @@ export function ActionConsole() {
   const isAllInSlider = betAmount >= maxRaise;
 
   return (
-    <div className="fixed bottom-3 right-4 z-40 flex flex-col gap-space-xs bg-surface-container-lowest/90 backdrop-blur-xl p-space-sm rounded-xl shadow-[0_16px_40px_rgba(0,0,0,0.9)] w-[330px] max-w-[calc(100vw-2rem)] border border-outline-variant/30">
+    <div className="fixed bottom-2 md:bottom-3 left-1/2 -translate-x-1/2 md:translate-x-0 md:left-auto md:right-4 z-40 flex flex-col gap-space-xs bg-surface-container-lowest/90 backdrop-blur-xl p-2 md:p-space-sm rounded-xl shadow-[0_16px_40px_rgba(0,0,0,0.9)] w-[calc(100vw-1rem)] md:w-[330px] max-w-[380px] border border-outline-variant/30">
       {/* Quick Bet Shortcuts */}
       <div className="grid grid-cols-4 gap-1.5">
         {[

@@ -18,7 +18,7 @@ export function CommunityBoard() {
     <div className="relative z-10 flex flex-col items-center gap-space-sm">
       <PotDisplay potTotal={potTotal} sidePots={sidePots} />
 
-      <div className="flex items-center gap-space-sm mt-1">
+      <div className="flex items-center gap-1 md:gap-space-sm mt-1 flex-wrap justify-center">
         {SLOT_LABELS.map((slotLabel, idx) => {
           const dealtCard = communityCards[idx];
           if (dealtCard) {
@@ -52,7 +52,7 @@ export function CommunityBoard() {
           return (
             <div
               key={`slot-${idx}`}
-              className="w-14 h-20 rounded bg-surface-container-lowest/40 border border-outline-variant/20 flex flex-col items-center justify-center shadow-inner"
+              className="w-10 h-14 md:w-14 md:h-20 rounded bg-surface-container-lowest/40 border border-outline-variant/20 flex flex-col items-center justify-center shadow-inner"
             >
               <span className="font-label-fine text-[9px] uppercase tracking-widest text-primary/50">
                 {slotLabel}

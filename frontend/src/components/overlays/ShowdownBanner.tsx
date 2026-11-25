@@ -10,7 +10,7 @@ export function ShowdownBanner() {
   const byId = new Map(room.players.map((p) => [p.player_id, p]));
 
   return (
-    <div className="relative z-20 mb-2 bg-surface-container-lowest/90 backdrop-blur-md border border-primary/40 rounded-full px-4 py-1 shadow-xl max-w-[85%]">
+    <div className="relative z-20 mb-2 bg-surface-container-lowest/90 backdrop-blur-md border border-primary/40 rounded-2xl md:rounded-full px-3 md:px-4 py-1 shadow-xl max-w-[90%] md:max-w-[85%]">
       <div className="flex flex-wrap items-center justify-center gap-3 text-[11px]">
         {showdown.pot_results.map((pr) => (
           <div key={pr.pot_index} className="flex items-center gap-2">
