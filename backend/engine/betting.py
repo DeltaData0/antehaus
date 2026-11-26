@@ -77,14 +77,15 @@ def get_first_to_act(
         return None
 
     non_folded = [p for p in in_hand_players if p.status in (PlayerStatus.SEATED, PlayerStatus.ALL_IN)]
-    if len(non_folded) == 2 and round_name == "preflop":
-        # Dealer acts first pre-flop in heads-up
+    is_initial_round = round_name in ("preflop", "predraw")
+    if len(non_folded) == 2 and is_initial_round:
+        # Dealer acts first pre-flop/pre-draw in heads-up
         dealer = next((p for p in able if p.seat_index == dealer_seat), None)
         if dealer is not None:
             return dealer
         return ordered_seats_from(able, dealer_seat, max_seats)[0]
 
-    if round_name == "preflop" and len(non_folded) >= 3:
+    if is_initial_round and len(non_folded) >= 3:
         _, bb_player = get_blind_seats(non_folded, dealer_seat, max_seats)
         start_after = bb_player.seat_index if bb_player.seat_index is not None else dealer_seat
         ordered = ordered_seats_from(able, start_after, max_seats)

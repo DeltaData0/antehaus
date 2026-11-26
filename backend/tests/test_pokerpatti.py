@@ -51,6 +51,24 @@ def test_pokerpatti_timeout_auto_partitions_first_3_and_last_2():
     assert [c.code for c in host.he_hand] == ["Js", "Ts"]
 
 
+def test_pokerpatti_timeout_preserves_arranged_draft():
+    mgr = RoomManager()
+    room, host = mgr.create_room("Host")
+    host.hole_cards = cards("Ah", "Kd", "9c", "Js", "Ts")
+
+    mode = PokerPattiMode()
+    assert mode.save_partition_draft(
+        room, host.player_id, {"tp_indices": [0, 3, 4], "he_indices": [1, 2]}
+    )
+    assert not host.has_acted_intermediate
+
+    events = mode.handle_intermediate_timeout(room)
+    assert len(events) == 1
+    assert host.has_acted_intermediate
+    assert [c.code for c in host.tp_hand] == ["Ah", "Js", "Ts"]
+    assert [c.code for c in host.he_hand] == ["Kd", "9c"]
+
+
 def test_pokerpatti_split_pot_scoop_and_multiway_side_pots():
     mgr = RoomManager()
     room, p0 = mgr.create_room("P0")  # seat 0 (dealer)

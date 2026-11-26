@@ -1,5 +1,6 @@
 import { motion } from 'motion/react';
 import { Card, PlayerProjection, ShowdownPayload } from '../../store/types';
+import { useGameStore } from '../../store/useGameStore';
 import { CardBack, PlayingCard } from '../table/PlayingCard';
 import { TimerRing } from './TimerRing';
 import { chipMoveVariants } from '../../animations/presets';
@@ -21,6 +22,7 @@ export function SeatPod({
   isWinner,
   revealedCards,
 }: SeatPodProps) {
+  const mode = useGameStore((s) => s.room?.hand?.mode ?? s.room?.game_mode);
   const initials = player.display_name
     .split(/\s+/)
     .map((w) => w[0])
@@ -124,11 +126,11 @@ export function SeatPod({
           </span>
         </div>
 
-        {/* Teen Patti hand stays in the pillbox; otherwise status badges or face-down backs */}
+        {/* Front 3-card hand stays in the pillbox; otherwise status badges or face-down backs */}
         {tpCards.length > 0 ? (
           <div
             className="flex -space-x-1 md:-space-x-1.5 ml-auto flex-shrink-0"
-            title="Teen Patti Hand"
+            title={mode === 'seven77' ? '777 Target Hand' : 'Teen Patti Hand'}
           >
             {tpCards.slice(0, 3).map((c) => (
               <PlayingCard

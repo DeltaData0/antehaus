@@ -13,6 +13,9 @@ class HandPhase(str, Enum):
     TURN = "turn"
     RIVER = "river"
     PARTITION = "partition"
+    PREDRAW = "predraw"
+    DRAW = "draw"
+    POSTDRAW = "postdraw"
     SHOWDOWN = "showdown"
 
 
@@ -22,6 +25,22 @@ class GameMode(ABC):
     name: str
     label: str
     hole_card_count: int
+    community_card_count: int = 5
+    max_players_limit: Optional[int] = None
+
+    def build_deck(self, settings: RoomSettings) -> Deck:
+        return Deck()
+
+    def validate_can_start(self, eligible_count: int) -> tuple[bool, str]:
+        if self.max_players_limit is not None and eligible_count > self.max_players_limit:
+            return False, (
+                f"{self.label} supports at most {self.max_players_limit} players "
+                f"(currently {eligible_count} active)"
+            )
+        return True, ""
+
+    def hero_hint(self, player: Player, community_cards: list[Card]) -> Optional[str]:
+        return None
 
     @abstractmethod
     def deal_hole_cards(self, players: list[Player], deck: Deck) -> dict[str, list[Card]]:

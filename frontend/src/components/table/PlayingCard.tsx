@@ -46,9 +46,10 @@ export function PlayingCard({
   onClick,
   className = '',
 }: PlayingCardProps) {
+  const isJoker = Boolean(card.is_joker || card.suit === 'j' || card.rank === 15);
   const isRed = card.suit === 'h' || card.suit === 'd';
-  const rankText = RANK_LABELS[card.rank] ?? String(card.rank);
-  const suitGlyph = SUIT_GLYPHS[card.suit] ?? '♠';
+  const rankText = isJoker ? 'JK' : (RANK_LABELS[card.rank] ?? String(card.rank));
+  const suitGlyph = isJoker ? '★' : (SUIT_GLYPHS[card.suit] ?? '♠');
 
   const dims =
     size === 'sm'
@@ -69,8 +70,10 @@ export function PlayingCard({
       whileHover={onClick ? { y: -6 } : undefined}
       onClick={onClick}
       style={{ perspective: 800 }}
-      className={`relative rounded bg-[#F8F9FA] flex flex-col justify-between select-none ${dims} ${
-        isRed ? 'text-[#C92A2A]' : 'text-[#111319]'
+      className={`relative rounded flex flex-col justify-between select-none ${dims} ${
+        isJoker
+          ? 'bg-gradient-to-br from-[#FFF8E7] via-[#F9E7B2] to-[#E9C46A] text-[#9B1C1C] ring-1 ring-[#D4AF37]'
+          : `bg-[#F8F9FA] ${isRed ? 'text-[#C92A2A]' : 'text-[#111319]'}`
       } ${
         size === 'lg'
           ? 'shadow-[0_12px_24px_rgba(0,0,0,0.7)]'

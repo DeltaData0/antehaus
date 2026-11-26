@@ -31,6 +31,30 @@ const MODES: Array<{
     tag: 'VIP Special',
     desc: '5 hole cards split after final bet into 3 Teen Patti + 2 Hold\'em. Splits pots 50/50.',
   },
+  {
+    id: 'omaha',
+    title: 'Omaha (4-Card)',
+    tag: '2+3 Exact',
+    desc: '4 hole cards dealt, 5 community board cards. Showdown must use exactly 2 hole + 3 board cards.',
+  },
+  {
+    id: 'seven77',
+    title: '777 (3+2 Split)',
+    tag: 'Target 777',
+    desc: '5 hole cards split after River: 3 cards form closest number to 777 (A=1, 10/J/Q/K=0) + 2 Hold\'em.',
+  },
+  {
+    id: 'five_card_draw',
+    title: '5 Card Draw',
+    tag: 'Max 5 Players',
+    desc: 'Deal 5 cards, pre-draw bet, swap 0–5 cards for fresh cards, final bet. Locked if >5 players.',
+  },
+  {
+    id: 'joker_holdem',
+    title: "Joker Hold'em",
+    tag: 'Wild • 5-of-a-Kind',
+    desc: "Texas Hold'em with 1–4 wild Jokers in the deck. Five of a Kind is the highest hand.",
+  },
 ];
 
 export function HostDrawer() {
@@ -63,6 +87,8 @@ export function HostDrawer() {
   const [turnTimerDraft, setTurnTimerDraft] = useState(25);
   const [discardTimerDraft, setDiscardTimerDraft] = useState(15);
   const [partitionTimerDraft, setPartitionTimerDraft] = useState(30);
+  const [drawTimerDraft, setDrawTimerDraft] = useState(25);
+  const [jokerCountDraft, setJokerCountDraft] = useState(2);
   const [rabbitEnabledDraft, setRabbitEnabledDraft] = useState(true);
 
   useEffect(() => {
@@ -74,6 +100,8 @@ export function HostDrawer() {
     setTurnTimerDraft(activeSettings.turn_timer_seconds);
     setDiscardTimerDraft(activeSettings.discard_timer_seconds);
     setPartitionTimerDraft(activeSettings.partition_timer_seconds);
+    setDrawTimerDraft(activeSettings.draw_timer_seconds ?? 25);
+    setJokerCountDraft(activeSettings.joker_count ?? 2);
     setRabbitEnabledDraft(activeSettings.rabbit_hunting_enabled);
   }, [room, open]);
 
@@ -85,6 +113,7 @@ export function HostDrawer() {
   const effectiveMode = room.next_game_mode ?? room.game_mode;
   const applicants = room.pending_applicants ?? [];
   const rebuys = room.pending_rebuys ?? [];
+  const tooManyForDraw = room.players.length > 5;
 
   const commitSettings = () => {
     updateSettings({
@@ -94,6 +123,8 @@ export function HostDrawer() {
       turn_timer_seconds: turnTimerDraft,
       discard_timer_seconds: discardTimerDraft,
       partition_timer_seconds: partitionTimerDraft,
+      draw_timer_seconds: drawTimerDraft,
+      joker_count: jokerCountDraft,
       rabbit_hunting_enabled: rabbitEnabledDraft,
     });
   };
@@ -388,47 +419,92 @@ export function HostDrawer() {
                 <div className="grid grid-cols-1 gap-space-xs">
                   {MODES.map((m) => {
                     const selected = effectiveMode === m.id;
+                    const lockedByPlayers = m.id === 'five_card_draw' && tooManyForDraw;
                     return (
-                      <label
+                      <div
                         key={m.id}
-                        onClick={() => setMode(m.id)}
-                        className={`flex items-start gap-space-md p-space-md rounded-xl cursor-pointer transition-all border ${
-                          selected
-                            ? 'bg-surface-container-highest border-primary/60 shadow-md'
-                            : 'bg-surface-container border-outline-variant/20 hover:bg-surface-container-high'
+                        className={`rounded-xl transition-all border ${
+                          lockedByPlayers
+                            ? 'bg-surface-container-lowest/60 border-outline-variant/15 opacity-55'
+                            : selected
+                              ? 'bg-surface-container-highest border-primary/60 shadow-md'
+                              : 'bg-surface-container border-outline-variant/20 hover:bg-surface-container-high'
                         }`}
                       >
-                        <input
-                          type="radio"
-                          name="game_mode"
-                          checked={selected}
-                          onChange={() => setMode(m.id)}
-                          className="mt-1 accent-primary cursor-pointer"
-                        />
-                        <div className="flex-1">
-                          <div className="flex items-center justify-between">
-                            <span
-                              className={`font-label-action text-sm font-bold ${
-                                selected ? 'text-primary' : 'text-on-surface'
-                              }`}
-                            >
-                              {m.title}
-                            </span>
-                            <span
-                              className={`font-label-fine text-[10px] px-2 py-0.5 rounded-full uppercase font-bold ${
-                                selected
-                                  ? 'bg-primary text-on-primary'
-                                  : 'text-outline'
-                              }`}
-                            >
-                              {selected ? (room.next_game_mode ? 'Queued' : 'Active') : m.tag}
-                            </span>
+                        <label
+                          onClick={() => !lockedByPlayers && setMode(m.id)}
+                          className={`flex items-start gap-space-md p-space-md ${
+                            lockedByPlayers ? 'cursor-not-allowed' : 'cursor-pointer'
+                          }`}
+                        >
+                          <input
+                            type="radio"
+                            name="game_mode"
+                            checked={selected}
+                            disabled={lockedByPlayers}
+                            onChange={() => !lockedByPlayers && setMode(m.id)}
+                            className="mt-1 accent-primary cursor-pointer disabled:cursor-not-allowed"
+                          />
+                          <div className="flex-1">
+                            <div className="flex items-center justify-between gap-2">
+                              <span
+                                className={`font-label-action text-sm font-bold ${
+                                  selected ? 'text-primary' : 'text-on-surface'
+                                }`}
+                              >
+                                {m.title}
+                              </span>
+                              <span
+                                className={`font-label-fine text-[10px] px-2 py-0.5 rounded-full uppercase font-bold ${
+                                  lockedByPlayers
+                                    ? 'bg-error-container/50 text-error'
+                                    : selected
+                                      ? 'bg-primary text-on-primary'
+                                      : 'text-outline'
+                                }`}
+                              >
+                                {lockedByPlayers
+                                  ? 'Locked (>5 Players)'
+                                  : selected
+                                    ? room.next_game_mode
+                                      ? 'Queued'
+                                      : 'Active'
+                                    : m.tag}
+                              </span>
+                            </div>
+                            <p className="font-body-md text-xs text-on-surface-variant mt-0.5">
+                              {m.desc}
+                            </p>
                           </div>
-                          <p className="font-body-md text-xs text-on-surface-variant mt-0.5">
-                            {m.desc}
-                          </p>
-                        </div>
-                      </label>
+                        </label>
+
+                        {m.id === 'joker_holdem' && selected && (
+                          <div className="px-space-md pb-space-md pt-1 flex items-center justify-between gap-3 border-t border-outline-variant/20 mx-space-md">
+                            <span className="font-label-fine text-[10px] uppercase tracking-wider text-on-surface-variant">
+                              Jokers in Deck ({isMidHand ? 'next hand' : 'active'}):
+                            </span>
+                            <div className="flex items-center gap-1.5">
+                              {[1, 2, 3, 4].map((cnt) => (
+                                <button
+                                  key={cnt}
+                                  type="button"
+                                  onClick={() => {
+                                    setJokerCountDraft(cnt);
+                                    updateSettings({ joker_count: cnt });
+                                  }}
+                                  className={`w-8 h-7 rounded-lg font-stack-counter text-xs font-bold transition-colors ${
+                                    jokerCountDraft === cnt
+                                      ? 'bg-primary text-on-primary shadow'
+                                      : 'bg-surface-container-low hover:bg-surface-container-high text-on-surface-variant'
+                                  }`}
+                                >
+                                  {cnt}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+                      </div>
                     );
                   })}
                 </div>
@@ -575,6 +651,7 @@ export function HostDrawer() {
                     { label: 'Turn Timer (s)', val: turnTimerDraft, set: setTurnTimerDraft, min: 5 },
                     { label: 'Discard Timer (s)', val: discardTimerDraft, set: setDiscardTimerDraft, min: 5 },
                     { label: 'Partition Timer (s)', val: partitionTimerDraft, set: setPartitionTimerDraft, min: 5 },
+                    { label: 'Draw Timer (s)', val: drawTimerDraft, set: setDrawTimerDraft, min: 5 },
                   ].map((field) => (
                     <div key={field.label} className="bg-surface-container p-space-sm rounded-lg border border-outline-variant/20">
                       <label className="font-label-fine text-[10px] text-outline uppercase block">
@@ -645,6 +722,8 @@ export function HostDrawer() {
                   setTurnTimerDraft(25);
                   setDiscardTimerDraft(15);
                   setPartitionTimerDraft(30);
+                  setDrawTimerDraft(25);
+                  setJokerCountDraft(2);
                   setRabbitEnabledDraft(true);
                 }}
                 className="text-on-surface-variant hover:text-on-surface font-label-fine text-[10px] uppercase tracking-wider flex items-center gap-1 transition-colors"

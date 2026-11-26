@@ -3,6 +3,7 @@ import { useActions } from '../../hooks/useActions';
 import { PlayingCard } from '../table/PlayingCard';
 import { MaterialIcon } from '../shared/MaterialIcon';
 import { DiscardTray } from '../modes/DiscardTray';
+import { DrawTray } from '../modes/DrawTray';
 import { PartitionTray } from '../modes/PartitionTray';
 import { TimerRing } from '../seats/TimerRing';
 
@@ -28,6 +29,8 @@ export function HeroZone() {
     phase === 'discard' && inHand && !me.has_acted_intermediate && myCards.length === 3;
   const showPartitionTray =
     phase === 'partition' && inHand && !me.has_acted_intermediate && myCards.length === 5;
+  const showDrawTray =
+    phase === 'draw' && inHand && !me.has_acted_intermediate && myCards.length === 5;
 
   const isPostRound = room.status === 'between_hands' || room.status === 'rabbit_vote';
   const alreadyRevealed = Boolean(hand?.showdown_result?.revealed_hands?.[me.player_id]);
@@ -73,13 +76,17 @@ export function HeroZone() {
       {showDiscardTray ? (
         <DiscardTray cards={myCards} />
       ) : showPartitionTray ? (
-        <PartitionTray cards={myCards} />
+        <PartitionTray cards={myCards} mode={hand?.mode} />
+      ) : showDrawTray ? (
+        <DrawTray cards={myCards} />
       ) : (
         <>
           {/* Fanned Poker / Hole Cards above the pillbox */}
           {heroPokerCards.length > 0 && (
             <div
-              className={`flex items-center -space-x-3 mb-2 transition-opacity ${
+              className={`flex items-center ${
+                heroPokerCards.length > 3 ? '-space-x-4 md:-space-x-3' : '-space-x-3'
+              } mb-2 transition-opacity ${
                 me.status === 'folded' ? 'opacity-40 grayscale' : ''
               }`}
             >
@@ -173,10 +180,10 @@ export function HeroZone() {
             className={`flex items-center gap-1.5 ml-auto flex-shrink-0 transition-opacity ${
               me.status === 'folded' ? 'opacity-40 grayscale' : ''
             }`}
-            title="Your Teen Patti Hand"
+            title={hand?.mode === 'seven77' ? 'Your 777 Hand' : 'Your Teen Patti Hand'}
           >
             <span className="font-label-fine text-[8px] uppercase tracking-wider text-primary/70 font-bold">
-              TP
+              {hand?.mode === 'seven77' ? '777' : 'TP'}
             </span>
             <div className="flex -space-x-1.5 flex-shrink-0">
               {heroTpCards.map((card) => (

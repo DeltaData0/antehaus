@@ -7,6 +7,10 @@ const MODE_LABELS: Record<string, string> = {
   holdem: "Texas Hold'em",
   pineapple: 'Crazy Pineapple',
   pokerpatti: 'PokerPatti 3+2',
+  omaha: 'Omaha (4-Card)',
+  seven77: '777 (3+2)',
+  five_card_draw: '5 Card Draw',
+  joker_holdem: "Joker Hold'em",
 };
 
 export function Header() {
@@ -88,8 +92,9 @@ export function Header() {
               }`}
             />
             <span className="font-label-fine text-label-fine text-secondary font-medium uppercase tracking-wider">
-              {MODE_LABELS[room.game_mode] ?? room.game_mode} • Blinds {room.settings.small_blind}/
-              {room.settings.big_blind}
+              {MODE_LABELS[room.game_mode] ?? room.game_mode}
+              {room.game_mode === 'joker_holdem' ? ` (${room.settings.joker_count}J)` : ''} • Blinds{' '}
+              {room.settings.small_blind}/{room.settings.big_blind}
             </span>
             {room.is_locked && (
               <MaterialIcon name="lock" className="text-[13px] text-primary ml-1" />

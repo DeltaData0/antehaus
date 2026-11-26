@@ -31,6 +31,8 @@ class RoomSettings:
     turn_timer_seconds: int = 25
     discard_timer_seconds: int = 15
     partition_timer_seconds: int = 30
+    draw_timer_seconds: int = 25
+    joker_count: int = 2
     rabbit_vote_seconds: int = 10
     max_players: int = 8
     rabbit_hunting_enabled: bool = True
@@ -44,6 +46,8 @@ class RoomSettings:
             "turn_timer_seconds": self.turn_timer_seconds,
             "discard_timer_seconds": self.discard_timer_seconds,
             "partition_timer_seconds": self.partition_timer_seconds,
+            "draw_timer_seconds": self.draw_timer_seconds,
+            "joker_count": self.joker_count,
             "rabbit_vote_seconds": self.rabbit_vote_seconds,
             "max_players": self.max_players,
             "rabbit_hunting_enabled": self.rabbit_hunting_enabled,
@@ -61,9 +65,12 @@ class RoomSettings:
                     "turn_timer_seconds",
                     "discard_timer_seconds",
                     "partition_timer_seconds",
+                    "draw_timer_seconds",
                     "rabbit_vote_seconds",
                 ):
                     data[key] = max(0 if key == "ante" else 1, int(value))
+                elif key == "joker_count":
+                    data[key] = min(4, max(1, int(value)))
                 elif key == "max_players":
                     data[key] = 8  # Locked to 8-seat table design
                 elif key == "rabbit_hunting_enabled":

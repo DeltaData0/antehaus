@@ -100,6 +100,35 @@ class MessageRouter:
                 await self._send_error(websocket, "INVALID_PARTITION", err)
             return
 
+        if msg_type == "player:partition_draft":
+            hand = room.hand_state
+            if (
+                room.status == RoomStatus.PLAYING
+                and hand is not None
+                and hand.phase == "partition"
+                and player_id in hand.participant_ids
+            ):
+                mode_obj = get_game_mode(hand.mode_name)
+                saver = getattr(mode_obj, "save_partition_draft", None)
+                if saver is not None:
+                    saver(
+                        room,
+                        player_id,
+                        {
+                            "tp_indices": payload.get("tp_indices"),
+                            "he_indices": payload.get("he_indices"),
+                        },
+                    )
+            return
+
+        if msg_type == "player:draw":
+            ok, err = await self.orchestrator.handle_intermediate_submission(
+                room, player_id, {"discard_indices": payload.get("discard_indices", [])}
+            )
+            if not ok:
+                await self._send_error(websocket, "INVALID_DRAW", err)
+            return
+
         if msg_type == "player:sit_out":
             player = room.players.get(player_id)
             if not player or player.seat_index is None:
@@ -234,6 +263,16 @@ class MessageRouter:
                 mode_obj = get_game_mode(mode_name)
             except ValueError as exc:
                 await self._send_error(websocket, "INVALID_MODE", str(exc))
+                return
+            if (
+                mode_obj.max_players_limit is not None
+                and len(room.seated_players()) > mode_obj.max_players_limit
+            ):
+                await self._send_error(
+                    websocket,
+                    "INVALID_MODE",
+                    f"{mode_obj.label} is locked with more than {mode_obj.max_players_limit} seated players",
+                )
                 return
             if room.is_mid_hand():
                 room.next_game_mode = mode_obj.name

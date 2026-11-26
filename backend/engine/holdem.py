@@ -1,10 +1,10 @@
-from typing import Any
+from typing import Any, Optional
 
 from engine.base import GameMode
 from engine.deck import Card, Deck
 from engine.pot import calculate_pots, distribute_chips_with_odd_rule
 from evaluators.holdem_eval import evaluate_best_holdem
-from rooms.models import Player, Room
+from rooms.models import Player, PlayerStatus, Room
 
 
 class TexasHoldemMode(GameMode):
@@ -13,6 +13,17 @@ class TexasHoldemMode(GameMode):
     name = "holdem"
     label = "Texas Hold'em"
     hole_card_count = 2
+
+    def _evaluate_player_hand(
+        self, hole_cards: list[Card], community_cards: list[Card]
+    ) -> tuple[tuple[int, tuple[int, ...]], str]:
+        return evaluate_best_holdem(hole_cards, community_cards)
+
+    def hero_hint(self, player: Player, community_cards: list[Card]) -> Optional[str]:
+        if not player.hole_cards or player.status == PlayerStatus.FOLDED:
+            return None
+        _, desc = self._evaluate_player_hand(player.hole_cards, community_cards)
+        return desc
 
     def deal_hole_cards(self, players: list[Player], deck: Deck) -> dict[str, list[Card]]:
         dealt: dict[str, list[Card]] = {}
@@ -25,7 +36,7 @@ class TexasHoldemMode(GameMode):
     def handle_intermediate_action(
         self, room: Room, player_id: str, action_data: dict[str, Any]
     ) -> tuple[bool, str, dict[str, Any]]:
-        return False, "Texas Hold'em has no intermediate phase", {}
+        return False, f"{self.label} has no intermediate phase", {}
 
     def handle_intermediate_timeout(self, room: Room) -> list[dict[str, Any]]:
         return []
@@ -46,7 +57,7 @@ class TexasHoldemMode(GameMode):
         scores: dict[str, tuple[tuple[int, tuple[int, ...]], str]] = {}
         for p in players:
             if p.player_id not in folded_ids:
-                scores[p.player_id] = evaluate_best_holdem(p.hole_cards, community_cards)
+                scores[p.player_id] = self._evaluate_player_hand(p.hole_cards, community_cards)
 
         total_payouts: dict[str, int] = {}
         pot_results: list[dict[str, Any]] = []
