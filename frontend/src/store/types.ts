@@ -106,6 +106,7 @@ export interface RabbitVoteSummary {
   required_yes: number;
   resolved: boolean;
   passed: boolean | null;
+  eligible_voter_ids?: string[];
 }
 
 export interface HandProjection {

@@ -9,7 +9,17 @@ export function ActionConsole() {
 
   const hand = room?.hand;
   const isPaused = room?.status === 'paused';
-  const isMyTurn = Boolean(hand && session && hand.active_player_id === session.playerId && hand.turn_info);
+  const isBettingPhase = Boolean(
+    hand && (hand.phase === 'preflop' || hand.phase === 'flop' || hand.phase === 'turn' || hand.phase === 'river')
+  );
+  const isMyTurn = Boolean(
+    (room?.status === 'playing' || isPaused) &&
+      isBettingPhase &&
+      hand &&
+      session &&
+      hand.active_player_id === session.playerId &&
+      hand.turn_info
+  );
   const turn = hand?.turn_info;
 
   const minRaise = turn?.min_raise ?? 20;

@@ -351,6 +351,7 @@ class GameOrchestrator:
     async def _start_intermediate_phase(self, room: Room, mode: GameMode, phase_name: str) -> None:
         hand = room.hand_state
         assert hand is not None
+        hand.betting = None
         participants = self._hand_participants(room)
         active = [p for p in participants if p.status in (PlayerStatus.SEATED, PlayerStatus.ALL_IN)]
         for p in active:
@@ -432,11 +433,17 @@ class GameOrchestrator:
     async def handle_player_action(
         self, room: Room, player_id: str, action: str, amount: Optional[int] = None
     ) -> tuple[bool, str]:
+        if room.status == RoomStatus.PAUSED:
+            return False, "Table is currently paused by the host"
+        if room.status != RoomStatus.PLAYING:
+            return False, "Hand is not currently accepting betting actions"
         hand = room.hand_state
         if not hand or not hand.betting:
             return False, "No active betting round"
-        if room.status == RoomStatus.PAUSED:
-            return False, "Table is currently paused by the host"
+        if hand.phase not in ("preflop", "flop", "turn", "river"):
+            return False, "Not currently in a betting phase"
+        if player_id not in hand.participant_ids:
+            return False, "You are not participating in this hand"
 
         player = room.players.get(player_id)
         if not player:
@@ -475,9 +482,13 @@ class GameOrchestrator:
     ) -> tuple[bool, str]:
         if room.status == RoomStatus.PAUSED:
             return False, "Table is currently paused by the host"
+        if room.status != RoomStatus.PLAYING:
+            return False, "Hand is not currently in progress"
         hand = room.hand_state
         if not hand or hand.phase not in ("discard", "partition"):
             return False, "Not currently in an intermediate card phase"
+        if player_id not in hand.participant_ids:
+            return False, "You are not participating in this hand"
 
         mode = get_game_mode(hand.mode_name)
         ok, err, result = mode.handle_intermediate_action(room, player_id, action_data)
@@ -512,6 +523,8 @@ class GameOrchestrator:
         room = self.room_manager.get_room(room_id)
         if not room or room.status != RoomStatus.PLAYING or not room.hand_state or not room.hand_state.betting:
             return
+        if room.hand_state.phase not in ("preflop", "flop", "turn", "river"):
+            return
         if room.hand_state.betting.active_player_id != player_id:
             return
         player = room.players.get(player_id)
@@ -527,6 +540,8 @@ class GameOrchestrator:
         if not room or room.status != RoomStatus.PLAYING or not room.hand_state:
             return
         hand = room.hand_state
+        if hand.phase not in ("discard", "partition"):
+            return
         mode = get_game_mode(hand.mode_name)
         events = mode.handle_intermediate_timeout(room)
         for ev in events:
@@ -546,6 +561,7 @@ class GameOrchestrator:
         hand = room.hand_state
         assert hand is not None
         room.timer_controller.cancel()
+        hand.betting = None
         hand.phase = "showdown"
 
         participants = self._hand_participants(room)
@@ -585,6 +601,7 @@ class GameOrchestrator:
         hand = room.hand_state
         assert hand is not None
         room.timer_controller.cancel()
+        hand.betting = None
         hand.phase = "showdown"
 
         participants = self._hand_participants(room)
@@ -819,9 +836,28 @@ class GameOrchestrator:
             room.hand_state.participant_ids = [
                 pid for pid in room.hand_state.participant_ids if pid != target_id
             ]
-            if was_active_turn:
-                await self._advance_betting_or_street(room)
-                return True, ""
+            if room.hand_state.phase in ("preflop", "flop", "turn", "river"):
+                participants = self._hand_participants(room)
+                non_folded = [
+                    p for p in participants if p.status in (PlayerStatus.SEATED, PlayerStatus.ALL_IN)
+                ]
+                if was_active_turn or len(non_folded) <= 1:
+                    await self._advance_betting_or_street(room)
+                    return True, ""
+            elif room.hand_state.phase in ("discard", "partition"):
+                participants = self._hand_participants(room)
+                waiting = [
+                    p
+                    for p in participants
+                    if p.status in (PlayerStatus.SEATED, PlayerStatus.ALL_IN)
+                    and not p.has_acted_intermediate
+                ]
+                if not waiting:
+                    room.timer_controller.cancel()
+                    await self._advance_to_next_street_or_showdown(
+                        room, get_game_mode(room.hand_state.mode_name)
+                    )
+                    return True, ""
 
         await self.broadcast_room_state(room)
         return True, ""

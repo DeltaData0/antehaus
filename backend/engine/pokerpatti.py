@@ -40,6 +40,8 @@ class PokerPattiMode(GameMode):
             return False, "Player not found", {}
         if player.status not in (PlayerStatus.SEATED, PlayerStatus.ALL_IN):
             return False, "Folded or inactive players cannot partition", {}
+        if player.has_acted_intermediate:
+            return False, "You have already submitted your 3+2 partition", {}
         if len(player.hole_cards) != 5:
             return False, "Player must hold 5 hole cards to partition", {}
 

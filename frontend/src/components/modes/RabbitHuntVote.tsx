@@ -6,18 +6,20 @@ import { MaterialIcon } from '../shared/MaterialIcon';
 
 export function RabbitHuntVote() {
   const room = useGameStore((s) => s.room);
+  const session = useGameStore((s) => s.session);
   const myRabbitVote = useGameStore((s) => s.myRabbitVote);
   const { voteRabbit } = useActions();
   const { secondsLeft, isPaused } = useTimer();
 
   const rv = room?.hand?.rabbit_vote;
-  if (!room || room.status !== 'rabbit_vote' || !rv || rv.resolved) return null;
+  if (!room || !session || room.status !== 'rabbit_vote' || !rv || rv.resolved) return null;
+  if (rv.eligible_voter_ids && !rv.eligible_voter_ids.includes(session.playerId)) return null;
 
   return (
     <motion.div
       initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
-      className="fixed bottom-48 left-1/2 -translate-x-1/2 z-40 bg-surface-container-lowest/95 backdrop-blur-xl border border-primary/40 rounded-xl px-4 py-2.5 shadow-[0_12px_36px_rgba(0,0,0,0.85)] flex items-center gap-4"
+      className="fixed bottom-48 left-1/2 -translate-x-1/2 z-40 bg-surface-container-lowest/95 backdrop-blur-xl border border-primary/40 rounded-xl px-4 py-2.5 shadow-[0_12px_36px_rgba(0,0,0,0.85)] flex items-center gap-4 max-w-[calc(100vw-1.5rem)]"
     >
       <div className="flex items-center gap-2">
         <MaterialIcon name="visibility" className="text-primary text-[20px]" />

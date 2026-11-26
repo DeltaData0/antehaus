@@ -134,3 +134,86 @@ async def test_pokerpatti_full_hand_partition_after_river_and_rabbit_vote_on_fol
     assert room.status == RoomStatus.BETWEEN_HANDS
     assert len(room.hand_state.rabbit_revealed_cards) == 5
 
+
+@pytest.mark.asyncio
+async def test_fold_clears_betting_and_blocks_post_rabbit_betting():
+    """Regression: Folding on uncontested win must clear active turn and reject bets during/after rabbit vote."""
+    mgr, orch, _ = make_harness()
+    room, p1 = mgr.create_room("Host", initial_stack=1000)
+    _, p2, _ = mgr.knock_to_join(room.room_id, "Villain")
+    mgr.approve_player(room.room_id, p1.player_id, p2.player_id, 1000)
+
+    await orch.start_hand(room)
+    folder_id = room.hand_state.betting.active_player_id
+    winner_id = p2.player_id if folder_id == p1.player_id else p1.player_id
+
+    ok, err = await orch.handle_player_action(room, folder_id, "fold")
+    assert ok, err
+    assert room.status == RoomStatus.RABBIT_VOTE
+    assert room.hand_state.betting is None
+    assert room.hand_state.phase == "showdown"
+
+    # Neither folder nor winner has turn_info or active_player_id
+    for pid in (folder_id, winner_id):
+        proj = orch.project_room_state(room, pid)
+        assert proj["hand"]["active_player_id"] is None
+        assert proj["hand"]["turn_info"] is None
+        assert pid in proj["hand"]["rabbit_vote"]["eligible_voter_ids"]
+
+    # Betting during RABBIT_VOTE must be rejected
+    ok_bet_rv, _ = await orch.handle_player_action(room, folder_id, "raise", 100)
+    assert not ok_bet_rv
+
+    # Vote yes to reveal remaining board cards, then try betting again -> must still be rejected!
+    stacks_before = (p1.stack, p2.stack)
+    await orch.handle_rabbit_vote(room, folder_id, True)
+    assert room.status == RoomStatus.BETWEEN_HANDS
+    assert len(room.hand_state.rabbit_revealed_cards) == 5
+
+    ok_bet_after, _ = await orch.handle_player_action(room, folder_id, "call")
+    assert not ok_bet_after
+    ok_check_after, _ = await orch.handle_player_action(room, winner_id, "check")
+    assert not ok_check_after
+    assert (p1.stack, p2.stack) == stacks_before
+
+
+@pytest.mark.asyncio
+async def test_pokerpatti_rejects_duplicate_partition_and_kick_advances_phase():
+    mgr, orch, _ = make_harness()
+    room, p1 = mgr.create_room("Host", initial_stack=1000)
+    room.game_mode = "pokerpatti"
+    _, p2, _ = mgr.knock_to_join(room.room_id, "P2")
+    mgr.approve_player(room.room_id, p1.player_id, p2.player_id, 1000)
+    _, p3, _ = mgr.knock_to_join(room.room_id, "P3")
+    mgr.approve_player(room.room_id, p1.player_id, p3.player_id, 1000)
+
+    await orch.start_hand(room)
+    # Fast-forward all-in so flop/turn/river run out to partition
+    for _ in range(3):
+        active = room.hand_state.betting.active_player_id
+        await orch.handle_player_action(room, active, "all_in")
+
+    assert room.hand_state.phase == "partition"
+    ok1, err1 = await orch.handle_intermediate_submission(
+        room, p1.player_id, {"tp_indices": [0, 1, 2], "he_indices": [3, 4]}
+    )
+    assert ok1, err1
+
+    # Duplicate partition submission must be rejected
+    ok_dup, _ = await orch.handle_intermediate_submission(
+        room, p1.player_id, {"tp_indices": [2, 3, 4], "he_indices": [0, 1]}
+    )
+    assert not ok_dup
+
+    await orch.handle_intermediate_submission(
+        room, p2.player_id, {"tp_indices": [0, 1, 2], "he_indices": [3, 4]}
+    )
+    assert room.hand_state.phase == "partition"  # Still waiting on p3
+
+    # Kicking p3 (the last un-partitioned player) advances immediately to showdown
+    ok_kick, err_kick = await orch.kick_player_safely(room, p1.player_id, p3.player_id)
+    assert ok_kick, err_kick
+    assert room.hand_state.phase == "showdown"
+    assert room.status == RoomStatus.BETWEEN_HANDS
+
+

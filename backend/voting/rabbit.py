@@ -68,5 +68,6 @@ class RabbitVoteState:
             "required_yes": self.required_yes,
             "resolved": self.resolved,
             "passed": self.passed,
+            "eligible_voter_ids": sorted(self.eligible_voter_ids),
         }
 
