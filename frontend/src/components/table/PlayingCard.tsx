@@ -67,12 +67,14 @@ export function PlayingCard({
       animate="animate"
       whileHover={onClick ? { y: -6 } : undefined}
       onClick={onClick}
-} : undefined}
-className = {`relative rounded-[5px] select-none flex items-center justify-center ${dims} ${size === 'lg'
-      ? 'shadow-[0_10px_22px_rgba(0,0,0,0.75)]'
-      : 'shadow-[0_5px_12px_rgba(0,0,0,0.65)]'
-  } ${selected ? 'ring-2 ring-primary -translate-y-2' : ''} ${onClick ? 'cursor-pointer' : ''
-  } ${className}`}
+      style={flipOnMount ? { perspective: 800 } : undefined}
+      className={`relative rounded-[5px] select-none flex items-center justify-center ${dims} ${
+        size === 'lg'
+          ? 'shadow-[0_10px_22px_rgba(0,0,0,0.75)]'
+          : 'shadow-[0_5px_12px_rgba(0,0,0,0.65)]'
+      } ${selected ? 'ring-2 ring-primary -translate-y-2' : ''} ${
+        onClick ? 'cursor-pointer' : ''
+      } ${className}`}
     >
   <img
     src={src}
