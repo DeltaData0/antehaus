@@ -1,8 +1,27 @@
+# Dependencies
 node_modules/
+.venv/
+venv/
+
+# Build & deploy outputs
 dist/
+.vercel/
+
+# Python caches & bytecode
 __pycache__/
 .pytest_cache/
 *.pyc
+*.pyo
+*.pyd
+
+# Environment & logs
 .env
 .env.local
+.env.*.local
+*.log
 
+# OS & editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

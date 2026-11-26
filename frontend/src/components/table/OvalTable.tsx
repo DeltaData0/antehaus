@@ -1,6 +1,7 @@
 import { ReactNode } from 'react';
 import { CommunityBoard } from './CommunityBoard';
 import { ShowdownBanner } from '../overlays/ShowdownBanner';
+import { AntehausLogo } from '../shared/AntehausLogo';
 
 interface OvalTableProps {
   children?: ReactNode; // SeatLayout + felt overlays
@@ -19,11 +20,8 @@ export function OvalTable({ children }: OvalTableProps) {
             <div className="absolute inset-0 opacity-[0.035] bg-[radial-gradient(#fff_1px,transparent_1px)] [background-size:16px_16px] pointer-events-none" />
 
             {/* Antehaus Watermarked Center Emblem */}
-            <div className="absolute inset-0 flex items-center justify-center pointer-events-none opacity-[0.045]">
-              <svg className="text-primary w-[120px] h-[120px] md:w-[220px] md:h-[220px]" fill="currentColor" viewBox="0 0 100 100">
-                <path d="M50 5 C45 25, 20 40, 20 62 C20 74, 29 82, 40 82 C46 82, 48 78, 50 73 C52 78, 54 82, 60 82 C71 82, 80 74, 80 62 C80 40, 55 25, 50 5 Z" />
-                <path d="M48 73 L42 95 L58 95 L52 73 Z" />
-              </svg>
+            <div className="absolute inset-0 flex items-center justify-center pointer-events-none opacity-[0.06]">
+              <AntehausLogo className="text-primary w-[120px] h-[120px] md:w-[220px] md:h-[220px]" />
             </div>
 
             {/* Oval Betting Line Trace */}

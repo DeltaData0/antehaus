@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useGameStore } from '../../store/useGameStore';
 import { useActions } from '../../hooks/useActions';
 import { MaterialIcon } from '../shared/MaterialIcon';
+import { AntehausLogo } from '../shared/AntehausLogo';
 
 const MODE_LABELS: Record<string, string> = {
   holdem: "Texas Hold'em",
@@ -55,11 +56,8 @@ export function Header() {
       <div className="h-12 w-full px-gutter flex items-center justify-between gap-space-md">
         <div className="flex items-center gap-1.5 md:gap-space-md min-w-0">
           <div className="flex items-center gap-1.5 md:gap-space-sm flex-shrink-0">
-            <div className="w-6 h-6 md:w-7 md:h-7 rounded-lg bg-gradient-to-br from-primary to-primary-container flex items-center justify-center shadow-[0_2px_10px_rgba(242,202,80,0.25)]">
-              <svg className="w-3.5 h-3.5 md:w-4 md:h-4 text-on-primary" viewBox="0 0 100 100" fill="currentColor">
-                <path d="M50 8 C42 28, 20 42, 20 62 C20 74, 29 82, 40 82 C46 82, 48 78, 50 73 C52 78, 54 82, 60 82 C71 82, 80 74, 80 62 C80 42, 58 28, 50 8 Z" />
-                <path d="M47 73 L41 94 L59 94 L53 73 Z" />
-              </svg>
+            <div className="w-6 h-6 md:w-7 md:h-7 rounded-lg bg-surface-container-lowest border border-primary/50 flex items-center justify-center shadow-[0_2px_10px_rgba(242,202,80,0.2)]">
+              <AntehausLogo className="w-4 h-4 md:w-4.5 md:h-4.5 text-primary" />
             </div>
             <span className="hidden sm:inline font-headline-md text-title-table tracking-widest text-primary uppercase">
               Antehaus

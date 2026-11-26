@@ -3,6 +3,7 @@ import { motion } from 'motion/react';
 import { useRoom } from '../../hooks/useRoom';
 import { useGameStore } from '../../store/useGameStore';
 import { MaterialIcon } from '../shared/MaterialIcon';
+import { AntehausLogo } from '../shared/AntehausLogo';
 
 export function LobbyFlow() {
   const { createRoom, joinRoom } = useRoom();
@@ -74,11 +75,8 @@ export function LobbyFlow() {
       >
         <div className="flex items-center justify-between mb-6">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-primary to-primary-container flex items-center justify-center shadow-[0_2px_12px_rgba(242,202,80,0.28)]">
-              <svg className="w-5 h-5 text-on-primary" viewBox="0 0 100 100" fill="currentColor">
-                <path d="M50 8 C42 28, 20 42, 20 62 C20 74, 29 82, 40 82 C46 82, 48 78, 50 73 C52 78, 54 82, 60 82 C71 82, 80 74, 80 62 C80 42, 58 28, 50 8 Z" />
-                <path d="M47 73 L41 94 L59 94 L53 73 Z" />
-              </svg>
+            <div className="w-10 h-10 rounded-xl bg-surface-container-lowest border border-primary/50 flex items-center justify-center shadow-[0_2px_12px_rgba(242,202,80,0.22)]">
+              <AntehausLogo className="w-6 h-6 text-primary" />
             </div>
             <div>
               <h1 className="font-headline-md text-2xl tracking-widest text-primary uppercase">
