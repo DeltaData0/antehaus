@@ -21,6 +21,14 @@ export function useActions() {
     wsClient.send('player:partition', { tp_indices: tpIndices, he_indices: heIndices });
   }, []);
 
+  const updatePartitionDraft = useCallback((tpIndices: number[], heIndices: number[]) => {
+    wsClient.send('player:partition_draft', { tp_indices: tpIndices, he_indices: heIndices });
+  }, []);
+
+  const submitDraw = useCallback((discardIndices: number[]) => {
+    wsClient.send('player:draw', { discard_indices: discardIndices });
+  }, []);
+
   const voteRabbit = useCallback(
     (vote: boolean) => {
       setMyRabbitVote(vote);
@@ -95,6 +103,8 @@ export function useActions() {
     sendBetAction,
     submitDiscard,
     submitPartition,
+    updatePartitionDraft,
+    submitDraw,
     voteRabbit,
     requestRebuy,
     showCards,

@@ -74,6 +74,10 @@ class GameOrchestrator:
     def _hero_hint(self, player: Player, hand: Optional[HandState]) -> Optional[str]:
         if not hand or not player.hole_cards or player.status == PlayerStatus.FOLDED:
             return None
+        mode = get_game_mode(hand.mode_name)
+        custom = mode.hero_hint(player, hand.community_cards)
+        if custom is not None:
+            return custom
         if hand.mode_name == "pokerpatti":
             if len(player.tp_hand) == 3 and len(player.he_hand) == 2:
                 _, tp_desc = evaluate_teenpatti(player.tp_hand)
@@ -182,6 +186,13 @@ class GameOrchestrator:
             await self.broadcast_room_state(room)
             return False, "Need at least 2 funded seated players to start a hand"
 
+        mode: GameMode = get_game_mode(room.game_mode)
+        can_start, start_err = mode.validate_can_start(len(eligible))
+        if not can_start:
+            room.status = RoomStatus.WAITING
+            await self.broadcast_room_state(room)
+            return False, start_err
+
         room.hand_number += 1
         for p in room.seated_players():
             p.reset_for_new_hand()
@@ -193,9 +204,10 @@ class GameOrchestrator:
             ordered = ordered_seats_from(eligible, room.dealer_seat, room.settings.max_players)
             room.dealer_seat = ordered[0].seat_index or 0
 
-        mode: GameMode = get_game_mode(room.game_mode)
-        deck = Deck()
+        deck = mode.build_deck(room.settings)
         mode.deal_hole_cards(eligible, deck)
+        rounds = mode.get_betting_rounds()
+        first_round = rounds[0]
 
         hand = HandState(
             hand_number=room.hand_number,
@@ -203,7 +215,7 @@ class GameOrchestrator:
             deck=deck,
             participant_ids=[p.player_id for p in eligible],
             round_index=0,
-            phase="preflop",
+            phase=first_round,
         )
         room.hand_state = hand
         room.status = RoomStatus.PLAYING
@@ -234,7 +246,7 @@ class GameOrchestrator:
             bb_player.status = PlayerStatus.ALL_IN
 
         betting = BettingState(
-            round_name="preflop",
+            round_name=first_round,
             big_blind=room.settings.big_blind,
             current_bet=max(sb_player.current_bet, bb_player.current_bet, room.settings.big_blind),
             last_full_raise_delta=room.settings.big_blind,
@@ -359,7 +371,11 @@ class GameOrchestrator:
 
         hand.phase = phase_name
         duration_ms = mode.get_intermediate_timer_seconds(room.settings) * 1000
-        kind = TimerKind.DISCARD if phase_name == "discard" else TimerKind.PARTITION
+        kind = {
+            "discard": TimerKind.DISCARD,
+            "partition": TimerKind.PARTITION,
+            "draw": TimerKind.DRAW,
+        }.get(phase_name, TimerKind.PARTITION)
         room.timer_controller.start_timer(
             kind,
             duration_ms,
@@ -402,18 +418,21 @@ class GameOrchestrator:
         )
 
         pot_total = sum(p.total_hand_bet for p in self._hand_participants(room))
-        room.add_log(
-            f"{next_round.capitalize()}: {' '.join(c.label for c in new_cards)}."
-        )
-        await self.broadcast_event(
-            room,
-            "hand:deal_community",
-            {
-                "round": next_round,
-                "cards": [c.to_dict() for c in new_cards],
-                "pot": pot_total,
-            },
-        )
+        if new_cards:
+            room.add_log(
+                f"{next_round.capitalize()}: {' '.join(c.label for c in new_cards)}."
+            )
+            await self.broadcast_event(
+                room,
+                "hand:deal_community",
+                {
+                    "round": next_round,
+                    "cards": [c.to_dict() for c in new_cards],
+                    "pot": pot_total,
+                },
+            )
+        else:
+            room.add_log(f"{next_round.capitalize()} betting round started.")
 
         # Check if further betting is possible on this street
         participants = self._hand_participants(room)
@@ -440,7 +459,7 @@ class GameOrchestrator:
         hand = room.hand_state
         if not hand or not hand.betting:
             return False, "No active betting round"
-        if hand.phase not in ("preflop", "flop", "turn", "river"):
+        if hand.phase not in get_game_mode(hand.mode_name).get_betting_rounds():
             return False, "Not currently in a betting phase"
         if player_id not in hand.participant_ids:
             return False, "You are not participating in this hand"
@@ -485,7 +504,7 @@ class GameOrchestrator:
         if room.status != RoomStatus.PLAYING:
             return False, "Hand is not currently in progress"
         hand = room.hand_state
-        if not hand or hand.phase not in ("discard", "partition"):
+        if not hand or hand.phase not in ("discard", "partition", "draw"):
             return False, "Not currently in an intermediate card phase"
         if player_id not in hand.participant_ids:
             return False, "You are not participating in this hand"
@@ -502,6 +521,16 @@ class GameOrchestrator:
                 if pid == player_id:
                     payload["your_remaining_cards"] = result["remaining_cards"]
                 await self.emit_to_player(pid, "hand:discard_done", payload, seq)
+        elif hand.phase == "draw":
+            seq = self._next_seq(room)
+            for pid in list(room.players.keys()):
+                payload = {
+                    "player_id": player_id,
+                    "swapped_count": result["swapped_count"],
+                }
+                if pid == player_id:
+                    payload["your_cards"] = result["cards"]
+                await self.emit_to_player(pid, "hand:draw_done", payload, seq)
         else:
             await self.broadcast_event(room, "hand:partition_done", {"player_id": player_id})
 
@@ -523,7 +552,7 @@ class GameOrchestrator:
         room = self.room_manager.get_room(room_id)
         if not room or room.status != RoomStatus.PLAYING or not room.hand_state or not room.hand_state.betting:
             return
-        if room.hand_state.phase not in ("preflop", "flop", "turn", "river"):
+        if room.hand_state.phase not in get_game_mode(room.hand_state.mode_name).get_betting_rounds():
             return
         if room.hand_state.betting.active_player_id != player_id:
             return
@@ -540,7 +569,7 @@ class GameOrchestrator:
         if not room or room.status != RoomStatus.PLAYING or not room.hand_state:
             return
         hand = room.hand_state
-        if hand.phase not in ("discard", "partition"):
+        if hand.phase not in ("discard", "partition", "draw"):
             return
         mode = get_game_mode(hand.mode_name)
         events = mode.handle_intermediate_timeout(room)
@@ -551,6 +580,17 @@ class GameOrchestrator:
                     pid,
                     "hand:discard_done",
                     {"player_id": pid, "your_remaining_cards": ev["remaining_cards"]},
+                    None,
+                )
+            elif hand.phase == "draw":
+                await self.emit_to_player(
+                    pid,
+                    "hand:draw_done",
+                    {
+                        "player_id": pid,
+                        "swapped_count": ev["swapped_count"],
+                        "your_cards": ev["cards"],
+                    },
                     None,
                 )
             else:
@@ -630,7 +670,8 @@ class GameOrchestrator:
         await self.broadcast_event(room, "hand:showdown", result)
 
         # Save remaining board count before finalize resets hand_state? Keep hand_state for rabbit display!
-        remaining_needed = 5 - len(hand.community_cards)
+        mode = get_game_mode(hand.mode_name)
+        remaining_needed = max(0, mode.community_card_count - len(hand.community_cards))
         eligible_voters = {p.player_id for p in participants}
 
         busted = self.room_manager.finalize_hand_and_promote_staged(room)
@@ -786,7 +827,11 @@ class GameOrchestrator:
         entry: dict[str, Any] = {
             "cards": [c.to_dict() for c in player.hole_cards],
         }
-        if hand.mode_name == "pokerpatti" and len(player.tp_hand) == 3 and len(player.he_hand) == 2:
+        if (
+            hand.mode_name in ("pokerpatti", "seven77")
+            and len(player.tp_hand) == 3
+            and len(player.he_hand) == 2
+        ):
             entry["tp_hand"] = [c.to_dict() for c in player.tp_hand]
             entry["he_hand"] = [c.to_dict() for c in player.he_hand]
 
@@ -836,7 +881,7 @@ class GameOrchestrator:
             room.hand_state.participant_ids = [
                 pid for pid in room.hand_state.participant_ids if pid != target_id
             ]
-            if room.hand_state.phase in ("preflop", "flop", "turn", "river"):
+            if room.hand_state.phase in get_game_mode(room.hand_state.mode_name).get_betting_rounds():
                 participants = self._hand_participants(room)
                 non_folded = [
                     p for p in participants if p.status in (PlayerStatus.SEATED, PlayerStatus.ALL_IN)
@@ -844,7 +889,7 @@ class GameOrchestrator:
                 if was_active_turn or len(non_folded) <= 1:
                     await self._advance_betting_or_street(room)
                     return True, ""
-            elif room.hand_state.phase in ("discard", "partition"):
+            elif room.hand_state.phase in ("discard", "partition", "draw"):
                 participants = self._hand_participants(room)
                 waiting = [
                     p

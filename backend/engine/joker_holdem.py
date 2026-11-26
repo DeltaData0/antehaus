@@ -1,0 +1,21 @@
+from engine.deck import Card, Deck
+from engine.holdem import TexasHoldemMode
+from evaluators.joker_eval import evaluate_best_joker_holdem
+from rooms.models import RoomSettings
+
+
+class JokerHoldemMode(TexasHoldemMode):
+    """Poker with Joker: Hold'em with 1-4 wild Jokers; Five of a Kind is the top hand."""
+
+    name = "joker_holdem"
+    label = "Joker Hold'em"
+    hole_card_count = 2
+
+    def build_deck(self, settings: RoomSettings) -> Deck:
+        return Deck(joker_count=settings.joker_count)
+
+    def _evaluate_player_hand(
+        self, hole_cards: list[Card], community_cards: list[Card]
+    ) -> tuple[tuple[int, tuple[int, ...]], str]:
+        return evaluate_best_joker_holdem(hole_cards, community_cards)
+

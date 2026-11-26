@@ -216,6 +216,14 @@ class AntehausWSClient {
         break;
       }
 
+      case 'hand:draw_done': {
+        if (p.player_id === store.session?.playerId && Array.isArray(p.your_cards)) {
+          this.soundHooks.onDeal?.();
+          store.setMyCards(p.your_cards as Card[]);
+        }
+        break;
+      }
+
       case 'game:paused': {
         store.setPaused(true, Number(p.remaining_ms), (p.timer_kind as TimerKind) ?? null);
         store.pushToast('Table paused by host', 'gold');

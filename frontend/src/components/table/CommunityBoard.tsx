@@ -13,12 +13,17 @@ export function CommunityBoard() {
   const rabbitCards: Card[] = hand?.rabbit_revealed_cards ?? [];
   const potTotal = hand?.pot_total ?? 0;
   const sidePots = hand?.side_pots ?? [];
+  const hideCommunitySlots =
+    (hand?.mode ?? room?.game_mode) === 'five_card_draw' &&
+    communityCards.length === 0 &&
+    rabbitCards.length === 0;
 
   return (
     <div className="relative z-10 flex flex-col items-center gap-space-sm">
       <PotDisplay potTotal={potTotal} sidePots={sidePots} />
 
-      <div className="flex items-center gap-1 md:gap-space-sm mt-1 flex-wrap justify-center">
+      {!hideCommunitySlots && (
+        <div className="flex items-center gap-1 md:gap-space-sm mt-1 flex-wrap justify-center">
         {SLOT_LABELS.map((slotLabel, idx) => {
           const dealtCard = communityCards[idx];
           if (dealtCard) {
@@ -60,7 +65,8 @@ export function CommunityBoard() {
             </div>
           );
         })}
-      </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -1,9 +1,10 @@
-export type Suit = 's' | 'h' | 'd' | 'c';
+export type Suit = 's' | 'h' | 'd' | 'c' | 'j';
 
 export interface Card {
-  rank: number; // 2..14 (14=A)
+  rank: number; // 2..14 (14=A), 15=Joker
   suit: Suit;
   code: string;
+  is_joker?: boolean;
 }
 
 export type PlayerStatus =
@@ -16,9 +17,16 @@ export type PlayerStatus =
 
 export type RoomStatus = 'waiting' | 'playing' | 'paused' | 'rabbit_vote' | 'between_hands';
 
-export type GameModeName = 'holdem' | 'pineapple' | 'pokerpatti';
+export type GameModeName =
+  | 'holdem'
+  | 'pineapple'
+  | 'pokerpatti'
+  | 'omaha'
+  | 'seven77'
+  | 'five_card_draw'
+  | 'joker_holdem';
 
-export type TimerKind = 'turn' | 'discard' | 'partition' | 'rabbit_vote';
+export type TimerKind = 'turn' | 'discard' | 'partition' | 'draw' | 'rabbit_vote';
 
 export interface RoomSettings {
   small_blind: number;
@@ -27,6 +35,8 @@ export interface RoomSettings {
   turn_timer_seconds: number;
   discard_timer_seconds: number;
   partition_timer_seconds: number;
+  draw_timer_seconds: number;
+  joker_count: number;
   rabbit_vote_seconds: number;
   max_players: number;
   rabbit_hunting_enabled: boolean;

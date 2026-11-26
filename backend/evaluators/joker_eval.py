@@ -1,0 +1,146 @@
+from collections import Counter
+from itertools import combinations
+
+from engine.deck import Card, RANK_NAMES
+from evaluators.constants import PLURAL_RANK_LABELS
+from evaluators.holdem_eval import evaluate_5card
+
+_STRAIGHT_WINDOWS: list[tuple[int, set[int]]] = [
+    (top, set(range(top - 4, top + 1))) for top in range(14, 5, -1)
+] + [(5, {14, 2, 3, 4, 5})]
+
+
+def _fill_high_ranks(existing: list[int], count: int, exclude: set[int]) -> list[int]:
+    chosen: list[int] = list(existing)
+    used = set(existing) | exclude
+    for r in range(14, 1, -1):
+        if len(chosen) >= len(existing) + count:
+            break
+        if r not in used:
+            chosen.append(r)
+            used.add(r)
+    while len(chosen) < len(existing) + count:
+        chosen.append(14)
+    return sorted(chosen, reverse=True)
+
+
+def evaluate_5card_with_jokers(cards: list[Card]) -> tuple[tuple[int, tuple[int, ...]], str]:
+    """Evaluate exactly 5 cards allowing 0-4 wild Jokers; Five of a Kind (category 9) is best."""
+    if len(cards) != 5:
+        raise ValueError("evaluate_5card_with_jokers requires exactly 5 cards")
+
+    naturals = [c for c in cards if not c.is_joker]
+    jokers = 5 - len(naturals)
+    if jokers == 0:
+        return evaluate_5card(cards)
+
+    ranks = sorted((c.rank for c in naturals), reverse=True)
+    counts = Counter(ranks)
+    same_suit = len({c.suit for c in naturals}) <= 1
+    distinct_nat_ranks = len(counts) == len(naturals)
+    nat_rank_set = set(ranks)
+
+    # 9: Five of a Kind
+    if len(counts) <= 1:
+        five_r = ranks[0] if ranks else 14
+        return (9, (five_r,)), f"Five of a Kind, {PLURAL_RANK_LABELS[five_r]}"
+
+    # 8: Royal Flush / Straight Flush
+    if same_suit and distinct_nat_ranks:
+        for top, win in _STRAIGHT_WINDOWS:
+            if nat_rank_set.issubset(win):
+                label = "Royal Flush" if top == 14 else f"Straight Flush, {RANK_NAMES[top]} High"
+                return (8, (top,)), label
+
+    # 7: Four of a Kind
+    for quad_r in range(14, 1, -1):
+        need = max(0, 4 - counts.get(quad_r, 0))
+        others = [r for r in ranks if r != quad_r]
+        if need <= jokers and len(others) <= 1:
+            kicker = others[0] if others else (14 if quad_r != 14 else 13)
+            return (7, (quad_r, kicker)), f"Four of a Kind, {PLURAL_RANK_LABELS[quad_r]}"
+
+    # 6: Full House
+    for trip_r in range(14, 1, -1):
+        for pair_r in range(14, 1, -1):
+            if trip_r == pair_r:
+                continue
+            if not nat_rank_set.issubset({trip_r, pair_r}):
+                continue
+            need = max(0, 3 - counts.get(trip_r, 0)) + max(0, 2 - counts.get(pair_r, 0))
+            if need <= jokers:
+                return (
+                    6,
+                    (trip_r, pair_r),
+                ), f"Full House, {PLURAL_RANK_LABELS[trip_r]} full of {PLURAL_RANK_LABELS[pair_r]}"
+
+    # 5: Flush
+    if same_suit and distinct_nat_ranks:
+        flush_ranks = _fill_high_ranks(ranks, jokers, set())
+        return (5, tuple(flush_ranks)), f"Flush, {RANK_NAMES[flush_ranks[0]]} High"
+
+    # 4: Straight
+    if distinct_nat_ranks:
+        for top, win in _STRAIGHT_WINDOWS:
+            if nat_rank_set.issubset(win):
+                return (4, (top,)), f"Straight, {RANK_NAMES[top]} High"
+
+    # 3: Three of a Kind
+    for trip_r in range(14, 1, -1):
+        need = max(0, 3 - counts.get(trip_r, 0))
+        others = sorted((r for r in ranks if r != trip_r), reverse=True)
+        if need <= jokers and len(others) <= 2:
+            rem_j = jokers - need
+            kickers = _fill_high_ranks(others, rem_j, {trip_r})
+            return (3, (trip_r, kickers[0], kickers[1])), f"Three of a Kind, {PLURAL_RANK_LABELS[trip_r]}"
+
+    # 1: One Pair (Two Pair is never optimal with >=1 joker since Trips beats Two Pair)
+    for pair_r in range(14, 1, -1):
+        need = max(0, 2 - counts.get(pair_r, 0))
+        others = sorted((r for r in ranks if r != pair_r), reverse=True)
+        if need <= jokers and len(others) <= 3:
+            rem_j = jokers - need
+            kickers = _fill_high_ranks(others, rem_j, {pair_r})
+            return (
+                1,
+                (pair_r, kickers[0], kickers[1], kickers[2]),
+            ), f"Pair of {PLURAL_RANK_LABELS[pair_r]}"
+
+    return (0, tuple(ranks)), f"{RANK_NAMES[ranks[0]]} High"
+
+
+def evaluate_best_joker_holdem(
+    hole_cards: list[Card], community_cards: list[Card]
+) -> tuple[tuple[int, tuple[int, ...]], str]:
+    """Return best 5-card hand from hole + community cards supporting wild Jokers."""
+    all_cards = [*hole_cards, *community_cards]
+    if len(all_cards) < 5:
+        naturals = [c for c in all_cards if not c.is_joker]
+        jokers = len(all_cards) - len(naturals)
+        ranks = sorted((c.rank for c in naturals), reverse=True)
+        if jokers >= 2 and not ranks:
+            return (1, (14,)), "Pocket Aces (Wild)"
+        if jokers > 0 and ranks:
+            best_r = ranks[0]
+            if jokers + Counter(ranks)[best_r] == 3:
+                return (3, (best_r,)), f"Trips {PLURAL_RANK_LABELS[best_r]}"
+            return (1, (best_r,)), f"Pair of {PLURAL_RANK_LABELS[best_r]}"
+        counts = Counter(ranks)
+        groups = sorted(counts.items(), key=lambda kv: (kv[1], kv[0]), reverse=True)
+        if groups and groups[0][1] == 2:
+            return (1, tuple(r for r, _ in groups)), f"Pocket {PLURAL_RANK_LABELS[groups[0][0]]}"
+        if ranks:
+            return (0, tuple(ranks)), f"{RANK_NAMES[ranks[0]]} High"
+        return (0, ()), "No Cards"
+
+    best_score: tuple[int, tuple[int, ...]] | None = None
+    best_label = ""
+    for combo in combinations(all_cards, 5):
+        score, label = evaluate_5card_with_jokers(list(combo))
+        if best_score is None or score > best_score:
+            best_score = score
+            best_label = label
+
+    assert best_score is not None
+    return best_score, best_label
+

@@ -20,7 +20,8 @@ export function ShowdownBanner() {
             {pr.tp_winners && pr.he_winners ? (
               <span className="text-on-surface font-label-action">
                 <strong className="text-primary">
-                  TP: {pr.tp_winners.map((id) => byId.get(id)?.display_name ?? id).join(', ')}
+                  {showdown.mode === 'seven77' ? '777' : 'TP'}:{' '}
+                  {pr.tp_winners.map((id) => byId.get(id)?.display_name ?? id).join(', ')}
                 </strong>{' '}
                 ({pr.tp_desc}) •{' '}
                 <strong className="text-secondary">

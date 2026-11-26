@@ -8,6 +8,7 @@ class TimerKind(str, Enum):
     TURN = "turn"
     DISCARD = "discard"
     PARTITION = "partition"
+    DRAW = "draw"
     RABBIT_VOTE = "rabbit_vote"
 
 
