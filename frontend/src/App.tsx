@@ -15,6 +15,7 @@ import { RebuyModal } from './components/overlays/RebuyModal';
 import { RabbitHuntVote } from './components/modes/RabbitHuntVote';
 import { LobbyFlow } from './components/lobby/LobbyFlow';
 import { ToastStack } from './components/shared/Toast';
+import { preloadDeckAssets } from './components/table/PlayingCard';
 
 export function App() {
   const room = useGameStore((s) => s.room);
@@ -23,6 +24,7 @@ export function App() {
   useSound();
 
   useEffect(() => {
+    preloadDeckAssets();
     wsClient.connect();
   }, []);
 

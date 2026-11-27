@@ -27,6 +27,27 @@ function getCardImageSrc(card: Card): string {
   return `/cards/${rank}${suit}.png`;
 }
 
+let deckPreloaded = false;
+const preloadedDeckCache: HTMLImageElement[] = [];
+
+/** Preload all 54 card PNGs on app boot so dealt/revealed cards appear instantly without pop-in. */
+export function preloadDeckAssets(): void {
+  if (deckPreloaded || typeof Image === 'undefined') return;
+  deckPreloaded = true;
+  const srcs = ['/cards/BACK.png', '/cards/JOKER.png'];
+  for (const suit of ['S', 'H', 'D', 'C']) {
+    for (const rank of Object.values(ASSET_RANK)) {
+      srcs.push(`/cards/${rank}${suit}.png`);
+    }
+  }
+  for (const src of srcs) {
+    const img = new Image();
+    img.decoding = 'async';
+    img.src = src;
+    preloadedDeckCache.push(img);
+  }
+}
+
 interface PlayingCardProps {
   card: Card;
   size?: 'sm' | 'md' | 'lg';
@@ -80,6 +101,8 @@ export function PlayingCard({
     src={src}
     alt={isJoker ? 'Joker' : card.code}
     draggable={false}
+    loading="eager"
+    decoding="sync"
     style={{ imageRendering: '-webkit-optimize-contrast' }}
     className="w-full h-full object-cover pointer-events-none select-none rounded-[5px]"
   />
@@ -104,6 +127,8 @@ export function CardBack({ count = 2 }: { count?: number }) {
           src="/cards/BACK.png"
           alt="Card back"
           draggable={false}
+          loading="eager"
+          decoding="sync"
           style={{ imageRendering: '-webkit-optimize-contrast' }}
           className="w-4 md:w-[18px] aspect-[25/36] object-cover shadow-sm flex-shrink-0 select-none rounded-[2px]"
         />

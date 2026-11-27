@@ -10,7 +10,13 @@ export function ActionConsole() {
   const hand = room?.hand;
   const isPaused = room?.status === 'paused';
   const isBettingPhase = Boolean(
-    hand && (hand.phase === 'preflop' || hand.phase === 'flop' || hand.phase === 'turn' || hand.phase === 'river')
+    hand &&
+      (hand.phase === 'preflop' ||
+        hand.phase === 'flop' ||
+        hand.phase === 'turn' ||
+        hand.phase === 'river' ||
+        hand.phase === 'predraw' ||
+        hand.phase === 'postdraw')
   );
   const isMyTurn = Boolean(
     (room?.status === 'playing' || isPaused) &&
