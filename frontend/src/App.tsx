@@ -12,7 +12,10 @@ import { HostDrawer } from './components/host/HostDrawer';
 import { PauseOverlay } from './components/overlays/PauseOverlay';
 import { ShowdownBanner } from './components/overlays/ShowdownBanner';
 import { RebuyModal } from './components/overlays/RebuyModal';
+import { BalanceProposalModal } from './components/overlays/BalanceProposalModal';
 import { RabbitHuntVote } from './components/modes/RabbitHuntVote';
+import { ModeSelectionOverlay } from './components/modes/ModeSelectionOverlay';
+import { ModeAnnouncementPopup } from './components/modes/ModeAnnouncementPopup';
 import { LobbyFlow } from './components/lobby/LobbyFlow';
 import { ToastStack } from './components/shared/Toast';
 import { preloadDeckAssets } from './components/table/PlayingCard';
@@ -65,8 +68,11 @@ export function App() {
       </main>
 
       <PauseOverlay />
+      <ModeSelectionOverlay />
+      <ModeAnnouncementPopup />
       <HostDrawer />
       <RebuyModal />
+      <BalanceProposalModal />
     </div>
   );
 }

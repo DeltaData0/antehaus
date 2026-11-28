@@ -124,3 +124,34 @@ def distribute_split_pot(
         payouts[pid] = payouts.get(pid, 0) + amt
     return payouts
 
+
+def distribute_multi_board_pot(
+    pot_amount: int,
+    board_winners: list[list[str]],
+    seat_map: dict[str, int],
+    dealer_seat: int,
+    max_seats: int = 8,
+) -> dict[str, int]:
+    """Split pot_amount evenly across N boards, awarding remainder chips clockwise left of dealer."""
+    non_empty_idx = [i for i, ws in enumerate(board_winners) if ws]
+    if pot_amount <= 0 or not non_empty_idx:
+        return {}
+
+    n_boards = len(non_empty_idx)
+    base = pot_amount // n_boards
+    rem = pot_amount % n_boards
+
+    def _earliest_dist(board_i: int) -> tuple[int, int]:
+        earliest = sort_by_left_of_dealer(board_winners[board_i], seat_map, dealer_seat, max_seats)[0]
+        return ((seat_map[earliest] - dealer_seat - 1) % max_seats, board_i)
+
+    extra_boards = set(sorted(non_empty_idx, key=_earliest_dist)[:rem])
+    payouts: dict[str, int] = {}
+    for board_i in non_empty_idx:
+        share = base + (1 if board_i in extra_boards else 0)
+        for pid, amt in distribute_chips_with_odd_rule(
+            share, board_winners[board_i], seat_map, dealer_seat, max_seats
+        ).items():
+            payouts[pid] = payouts.get(pid, 0) + amt
+    return payouts
+

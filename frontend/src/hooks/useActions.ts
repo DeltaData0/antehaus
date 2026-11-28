@@ -25,6 +25,14 @@ export function useActions() {
     wsClient.send('player:partition_draft', { tp_indices: tpIndices, he_indices: heIndices });
   }, []);
 
+  const submitPartition321 = useCallback((groups: number[][]) => {
+    wsClient.send('player:partition', { groups });
+  }, []);
+
+  const updatePartition321Draft = useCallback((groups: number[][]) => {
+    wsClient.send('player:partition_draft', { groups });
+  }, []);
+
   const submitDraw = useCallback((discardIndices: number[]) => {
     wsClient.send('player:draw', { discard_indices: discardIndices });
   }, []);
@@ -47,6 +55,18 @@ export function useActions() {
 
   const toggleSitOut = useCallback((sittingOut: boolean) => {
     wsClient.send('player:sit_out', { sitting_out: sittingOut });
+  }, []);
+
+  const selectModeForHand = useCallback((mode: GameModeName) => {
+    wsClient.send('player:select_mode', { mode });
+  }, []);
+
+  const castModePollVote = useCallback((mode: GameModeName) => {
+    wsClient.send('player:poll_vote', { mode });
+  }, []);
+
+  const respondBalanceProposal = useCallback((accept: boolean) => {
+    wsClient.send('player:respond_balance', { accept });
   }, []);
 
   const sendChat = useCallback((text: string) => {
@@ -99,16 +119,25 @@ export function useActions() {
     wsClient.send('host:adjust_stack', { player_id: playerId, delta });
   }, []);
 
+  const proposeExactBalance = useCallback((playerId: string, targetBalance: number) => {
+    wsClient.send('host:propose_balance', { player_id: playerId, target_balance: targetBalance });
+  }, []);
+
   return {
     sendBetAction,
     submitDiscard,
     submitPartition,
     updatePartitionDraft,
+    submitPartition321,
+    updatePartition321Draft,
     submitDraw,
     voteRabbit,
     requestRebuy,
     showCards,
     toggleSitOut,
+    selectModeForHand,
+    castModePollVote,
+    respondBalanceProposal,
     sendChat,
     approvePlayer,
     rejectPlayer,
@@ -123,6 +152,7 @@ export function useActions() {
     updateSettings,
     lockRoom,
     adjustStack,
+    proposeExactBalance,
   };
 }
 

@@ -94,6 +94,7 @@ class MessageRouter:
                 {
                     "tp_indices": payload.get("tp_indices"),
                     "he_indices": payload.get("he_indices"),
+                    "groups": payload.get("groups"),
                 },
             )
             if not ok:
@@ -117,6 +118,7 @@ class MessageRouter:
                         {
                             "tp_indices": payload.get("tp_indices"),
                             "he_indices": payload.get("he_indices"),
+                            "groups": payload.get("groups"),
                         },
                     )
             return
@@ -136,11 +138,51 @@ class MessageRouter:
                 return
             wants = bool(payload.get("sitting_out", True))
             player.wants_sit_out = wants
+            if not wants:
+                player.paid_first_sitout_blind = False
             if not room.is_mid_hand():
                 if wants:
                     player.status = PlayerStatus.SITTING_OUT
                 elif player.stack > 0:
                     player.status = PlayerStatus.SEATED
+            await self.orchestrator.broadcast_room_state(room)
+            return
+
+        if msg_type == "player:select_mode":
+            ok, err = await self.orchestrator.handle_mode_selection(
+                room, player_id, str(payload.get("mode", ""))
+            )
+            if not ok:
+                await self._send_error(websocket, "MODE_SELECT_ERROR", err)
+            return
+
+        if msg_type == "player:poll_vote":
+            ok, err = await self.orchestrator.handle_poll_vote(
+                room, player_id, str(payload.get("mode", ""))
+            )
+            if not ok:
+                await self._send_error(websocket, "POLL_ERROR", err)
+            return
+
+        if msg_type == "player:respond_balance":
+            accept = bool(payload.get("accept", False))
+            ok, err, player, target_bal, staged = self.room_manager.respond_balance_proposal(
+                room_id, player_id, accept
+            )
+            if not ok or not player:
+                await self._send_error(websocket, "BALANCE_ERROR", err)
+                return
+            await self.conn_manager.send_to_player(
+                room.host_id,
+                "player:balance_responded",
+                {
+                    "player_id": player.player_id,
+                    "display_name": player.display_name,
+                    "accepted": accept,
+                    "target_balance": target_bal,
+                    "staged": staged,
+                },
+            )
             await self.orchestrator.broadcast_room_state(room)
             return
 
@@ -313,6 +355,28 @@ class MessageRouter:
             if not ok:
                 await self._send_error(websocket, "STACK_ERROR", err)
                 return
+            await self.orchestrator.broadcast_room_state(room)
+            return
+
+        if msg_type == "host:propose_balance":
+            target_id = str(payload.get("player_id", ""))
+            target_balance = int(payload.get("target_balance", 0))
+            ok, err, target, needs_approval, staged = self.room_manager.propose_exact_balance(
+                room_id, player_id, target_id, target_balance
+            )
+            if not ok or not target:
+                await self._send_error(websocket, "STACK_ERROR", err)
+                return
+            if needs_approval:
+                await self.conn_manager.send_to_player(
+                    target.player_id,
+                    "player:balance_proposed",
+                    {
+                        "current_stack": target.stack,
+                        "target_balance": target.pending_balance_proposal,
+                        "staged": staged,
+                    },
+                )
             await self.orchestrator.broadcast_room_state(room)
             return
 

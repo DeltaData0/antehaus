@@ -14,6 +14,9 @@ class FiveCardDrawMode(TexasHoldemMode):
     hole_card_count = 5
     community_card_count = 0
     max_players_limit = 5
+    category = "draw"
+    tag = "Max 5 Players"
+    description = "Deal 5 cards, pre-draw bet, swap 0–5 cards for fresh cards, final bet. Locked if >5 players."
 
     def get_betting_rounds(self) -> list[str]:
         return ["predraw", "postdraw"]

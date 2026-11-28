@@ -15,18 +15,65 @@ export type PlayerStatus =
   | 'folded'
   | 'all_in';
 
-export type RoomStatus = 'waiting' | 'playing' | 'paused' | 'rabbit_vote' | 'between_hands';
+export type RoomStatus =
+  | 'waiting'
+  | 'playing'
+  | 'paused'
+  | 'rabbit_vote'
+  | 'between_hands'
+  | 'mode_select'
+  | 'mode_announce';
 
 export type GameModeName =
   | 'holdem'
   | 'pineapple'
+  | 'double_pot'
+  | 'three_two_one'
   | 'pokerpatti'
   | 'omaha'
+  | 'five55'
   | 'seven77'
+  | 'nine99'
   | 'five_card_draw'
   | 'joker_holdem';
 
-export type TimerKind = 'turn' | 'discard' | 'partition' | 'draw' | 'rabbit_vote';
+export type ModeSelectionPolicy = 'host' | 'random' | 'dealer' | 'winner' | 'polling';
+
+export interface ModeMeta {
+  name: GameModeName;
+  label: string;
+  category: string;
+  tag: string;
+  description: string;
+  max_players_limit: number | null;
+}
+
+export interface CategoryMeta {
+  id: string;
+  label: string;
+}
+
+export interface ModeSelectionState {
+  policy?: ModeSelectionPolicy;
+  selector_id?: string | null;
+  selector_name?: string | null;
+  options?: GameModeName[];
+  votes?: Record<string, GameModeName>;
+  voter_ids?: string[];
+  announced_mode?: GameModeName;
+  label?: string;
+  category?: string;
+  tag?: string;
+}
+
+export type TimerKind =
+  | 'turn'
+  | 'discard'
+  | 'partition'
+  | 'draw'
+  | 'rabbit_vote'
+  | 'mode_select'
+  | 'mode_announce';
 
 export interface RoomSettings {
   small_blind: number;
@@ -38,6 +85,9 @@ export interface RoomSettings {
   draw_timer_seconds: number;
   joker_count: number;
   rabbit_vote_seconds: number;
+  mode_select_seconds: number;
+  mode_selection_policy: ModeSelectionPolicy;
+  mode_category_filter: string;
   max_players: number;
   rabbit_hunting_enabled: boolean;
   rabbit_vote_threshold: number;
@@ -56,11 +106,14 @@ export interface PlayerProjection {
   is_host: boolean;
   connected: boolean;
   wants_sit_out: boolean;
+  paid_first_sitout_blind?: boolean;
   pending_rebuy_request: number | null;
+  pending_balance_proposal?: number | null;
   has_acted_intermediate: boolean;
   hole_cards?: Card[];
   tp_hand?: Card[];
   he_hand?: Card[];
+  split_hands?: Card[][];
 }
 
 export interface SidePot {
@@ -88,6 +141,8 @@ export interface PotResult {
   tp_desc?: string;
   he_desc?: string;
   scooped?: boolean;
+  board_winners?: string[][];
+  board_descs?: string[];
 }
 
 export interface ShowdownPayload {
@@ -103,6 +158,7 @@ export interface ShowdownPayload {
       holdem_desc?: string;
       tp_hand?: Card[];
       he_hand?: Card[];
+      split_hands?: Card[][];
       tp_desc?: string;
       he_desc?: string;
     }
@@ -124,6 +180,7 @@ export interface HandProjection {
   mode: GameModeName;
   phase: string;
   community_cards: Card[];
+  community_boards?: Card[][];
   pot_total: number;
   side_pots: SidePot[];
   active_player_id: string | null;
@@ -132,6 +189,7 @@ export interface HandProjection {
   showdown_result: ShowdownPayload | null;
   rabbit_vote: RabbitVoteSummary | null;
   rabbit_revealed_cards: Card[];
+  rabbit_revealed_boards?: Card[][];
 }
 
 export interface TimerState {
@@ -172,6 +230,9 @@ export interface RoomProjection {
   dealer_log: string[];
   pending_applicants?: KnockApplicant[];
   pending_rebuys?: RebuyApplicant[];
+  available_modes?: ModeMeta[];
+  mode_categories?: CategoryMeta[];
+  mode_selection?: ModeSelectionState | null;
 }
 
 export interface SessionCredentials {

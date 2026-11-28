@@ -250,6 +250,34 @@ class AntehausWSClient {
         break;
       }
 
+      case 'mode:select_start': {
+        store.setTimerSnapshot('mode_select', Number(p.timer_ms), Number(p.timer_ms), (p.selector_id as string) ?? null, false);
+        break;
+      }
+
+      case 'hand:mode_announced': {
+        store.setTimerSnapshot('mode_announce', Number(p.duration_ms), Number(p.duration_ms), null, false);
+        break;
+      }
+
+      case 'player:balance_proposed': {
+        store.pushToast(
+          `Host proposed setting your balance to $${Number(p.target_balance).toLocaleString()}`,
+          'gold'
+        );
+        break;
+      }
+
+      case 'player:balance_responded': {
+        const name = String(p.display_name ?? 'Player');
+        if (p.accepted) {
+          store.pushToast(`${name} accepted balance change ($${Number(p.target_balance).toLocaleString()})`, 'gold');
+        } else {
+          store.pushToast(`${name} declined the balance change`, 'info');
+        }
+        break;
+      }
+
       case 'chat:message': {
         store.addChatMessage(p as unknown as ChatMessage);
         break;

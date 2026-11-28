@@ -10,6 +10,8 @@ class TimerKind(str, Enum):
     PARTITION = "partition"
     DRAW = "draw"
     RABBIT_VOTE = "rabbit_vote"
+    MODE_SELECT = "mode_select"
+    MODE_ANNOUNCE = "mode_announce"
 
 
 class PausableTimer:

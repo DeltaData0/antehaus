@@ -12,6 +12,9 @@ class CrazyPineappleMode(TexasHoldemMode):
     name = "pineapple"
     label = "Crazy Pineapple"
     hole_card_count = 3
+    category = "holdem"
+    tag = "3-Card Discard"
+    description = "3-card deal with post-flop mandatory discard before the Turn card is revealed."
 
     def get_intermediate_phase(self, after_round: str) -> Optional[str]:
         if after_round == "flop":

@@ -10,6 +10,9 @@ class JokerHoldemMode(TexasHoldemMode):
     name = "joker_holdem"
     label = "Joker Hold'em"
     hole_card_count = 2
+    category = "wilds"
+    tag = "Wild • 5-of-a-Kind"
+    description = "Texas Hold'em with 1–4 wild Jokers in the deck. Five of a Kind is the highest hand."
 
     def build_deck(self, settings: RoomSettings) -> Deck:
         return Deck(joker_count=settings.joker_count)
