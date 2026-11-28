@@ -26,7 +26,11 @@ class GameMode(ABC):
     label: str
     hole_card_count: int
     community_card_count: int = 5
+    board_count: int = 1
     max_players_limit: Optional[int] = None
+    category: str = "holdem"
+    tag: str = ""
+    description: str = ""
 
     def build_deck(self, settings: RoomSettings) -> Deck:
         return Deck()
@@ -40,6 +44,9 @@ class GameMode(ABC):
         return True, ""
 
     def hero_hint(self, player: Player, community_cards: list[Card]) -> Optional[str]:
+        return None
+
+    def hero_hint_boards(self, player: Player, community_boards: list[list[Card]]) -> Optional[str]:
         return None
 
     @abstractmethod

@@ -12,7 +12,7 @@ function cardDigit777(card: Card): number {
   return card.rank;
 }
 
-function best777Preview(cards: Card[]): { num: string; dist: number } | null {
+function bestTargetPreview(cards: Card[], target: number): { num: string; dist: number } | null {
   if (cards.length !== 3) return null;
   const d = cards.map(cardDigit777);
   const perms = [
@@ -27,7 +27,7 @@ function best777Preview(cards: Card[]): { num: string; dist: number } | null {
   let bestDist = Infinity;
   for (const [a, b, c] of perms) {
     const val = a * 100 + b * 10 + c;
-    const dist = Math.abs(val - 777);
+    const dist = Math.abs(val - target);
     if (dist < bestDist) {
       bestDist = dist;
       bestVal = val;
@@ -37,7 +37,7 @@ function best777Preview(cards: Card[]): { num: string; dist: number } | null {
 }
 
 /**
- * Bottom-tray 3+2 partition UI for PokerPatti and 777.
+ * Bottom-tray 3+2 partition UI for PokerPatti and 555/777/999 modes.
  * Sits cleanly in the Hero Zone so community cards, pot, blinds, and opponent seats stay visible.
  */
 export function PartitionTray({
@@ -51,18 +51,18 @@ export function PartitionTray({
   const { secondsLeft, isPaused } = useTimer();
   const isPausedStore = useGameStore((s) => s.isPaused);
   const frozen = isPaused || isPausedStore;
-  const is777 = mode === 'seven77';
+  const targetNum = mode === 'five55' ? 555 : mode === 'seven77' ? 777 : mode === 'nine99' ? 999 : null;
 
-  // Default assignment: first 3 in front hand (Teen Patti / 777), last 2 in Hold'em; clicking swaps between zones
+  // Default assignment: first 3 in front hand (Teen Patti / 555 / 777 / 999), last 2 in Hold'em; clicking swaps between zones
   const [tpIndices, setTpIndices] = useState<number[]>([0, 1, 2]);
   const [heIndices, setHeIndices] = useState<number[]>([3, 4]);
   const [swapSource, setSwapSource] = useState<{ group: 'tp' | 'he'; idx: number } | null>(null);
 
-  const preview777 = useMemo(() => {
-    if (!is777) return null;
+  const previewTarget = useMemo(() => {
+    if (targetNum === null) return null;
     const frontCards = tpIndices.map((i) => cards[i]).filter((c): c is Card => Boolean(c));
-    return best777Preview(frontCards);
-  }, [is777, tpIndices, cards]);
+    return bestTargetPreview(frontCards, targetNum);
+  }, [targetNum, tpIndices, cards]);
 
   const handleCardClick = (group: 'tp' | 'he', cardIdx: number) => {
     if (frozen) return;
@@ -101,7 +101,7 @@ export function PartitionTray({
       <div className="flex items-center justify-between w-full gap-4">
         <div className="flex flex-col">
           <span className="font-label-fine text-[10px] uppercase tracking-widest text-primary font-bold">
-            {is777 ? '777 (3+2) Split • Before Reveal' : 'PokerPatti 3+2 Split • Before Reveal'}
+            {targetNum ? `${targetNum} (3+2) Split • Before Reveal` : 'PokerPatti 3+2 Split • Before Reveal'}
           </span>
           <span className="font-body-md text-[10px] text-on-surface-variant">
             Click any card, then click a card in the other hand to swap
@@ -113,15 +113,15 @@ export function PartitionTray({
       </div>
 
       <div className="flex items-center gap-4 flex-wrap justify-center">
-        {/* 3-Card Front Group (Teen Patti or 777) */}
+        {/* 3-Card Front Group (Teen Patti or 555/777/999) */}
         <div className="bg-surface-container-low/90 border border-primary/35 rounded-lg px-3 py-2 flex flex-col items-center gap-1.5">
           <div className="flex items-center gap-1.5">
             <span className="font-label-fine text-[9px] uppercase tracking-wider text-primary font-bold">
-              {is777 ? '777 Target (3)' : 'Teen Patti (3)'}
+              {targetNum ? `${targetNum} Target (3)` : 'Teen Patti (3)'}
             </span>
-            {preview777 && (
+            {previewTarget && (
               <span className="font-stack-counter text-[10px] px-1.5 py-0.2 rounded bg-primary/20 text-primary font-bold">
-                {preview777.num} ({preview777.dist === 0 ? 'Exact!' : `±${preview777.dist}`})
+                {previewTarget.num} ({previewTarget.dist === 0 ? 'Exact!' : `±${previewTarget.dist}`})
               </span>
             )}
           </div>

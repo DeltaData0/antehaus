@@ -21,6 +21,11 @@ class RoomStatus(str, Enum):
     PAUSED = "paused"
     RABBIT_VOTE = "rabbit_vote"
     BETWEEN_HANDS = "between_hands"
+    MODE_SELECT = "mode_select"
+    MODE_ANNOUNCE = "mode_announce"
+
+
+VALID_SELECTION_POLICIES = {"host", "random", "dealer", "winner", "polling"}
 
 
 @dataclass
@@ -34,6 +39,9 @@ class RoomSettings:
     draw_timer_seconds: int = 25
     joker_count: int = 2
     rabbit_vote_seconds: int = 10
+    mode_select_seconds: int = 15
+    mode_selection_policy: str = "host"
+    mode_category_filter: str = "all"
     max_players: int = 8
     rabbit_hunting_enabled: bool = True
     rabbit_vote_threshold: float = 0.5
@@ -49,6 +57,9 @@ class RoomSettings:
             "draw_timer_seconds": self.draw_timer_seconds,
             "joker_count": self.joker_count,
             "rabbit_vote_seconds": self.rabbit_vote_seconds,
+            "mode_select_seconds": self.mode_select_seconds,
+            "mode_selection_policy": self.mode_selection_policy,
+            "mode_category_filter": self.mode_category_filter,
             "max_players": self.max_players,
             "rabbit_hunting_enabled": self.rabbit_hunting_enabled,
             "rabbit_vote_threshold": self.rabbit_vote_threshold,
@@ -67,10 +78,17 @@ class RoomSettings:
                     "partition_timer_seconds",
                     "draw_timer_seconds",
                     "rabbit_vote_seconds",
+                    "mode_select_seconds",
                 ):
                     data[key] = max(0 if key == "ante" else 1, int(value))
                 elif key == "joker_count":
                     data[key] = min(4, max(1, int(value)))
+                elif key == "mode_selection_policy":
+                    val = str(value).strip().lower()
+                    if val in VALID_SELECTION_POLICIES:
+                        data[key] = val
+                elif key == "mode_category_filter":
+                    data[key] = str(value).strip().lower() or "all"
                 elif key == "max_players":
                     data[key] = 8  # Locked to 8-seat table design
                 elif key == "rabbit_hunting_enabled":
@@ -97,11 +115,15 @@ class Player:
     is_host: bool = False
     connected: bool = True
     wants_sit_out: bool = False
+    paid_first_sitout_blind: bool = False
     pending_rebuy_request: Optional[int] = None
+    pending_balance_proposal: Optional[int] = None
+    pending_target_stack: Optional[int] = None
     # Mode-specific state
     discarded_card: Optional[Card] = None
     tp_hand: list[Card] = field(default_factory=list)
     he_hand: list[Card] = field(default_factory=list)
+    split_hands: list[list[Card]] = field(default_factory=list)
     has_acted_intermediate: bool = False
     acted_at_raise_seq: int = -1
 
@@ -112,6 +134,7 @@ class Player:
         self.discarded_card = None
         self.tp_hand = []
         self.he_hand = []
+        self.split_hands = []
         self.has_acted_intermediate = False
         self.acted_at_raise_seq = -1
 
@@ -129,7 +152,9 @@ class Player:
             "is_host": self.is_host,
             "connected": self.connected,
             "wants_sit_out": self.wants_sit_out,
+            "paid_first_sitout_blind": self.paid_first_sitout_blind,
             "pending_rebuy_request": self.pending_rebuy_request,
+            "pending_balance_proposal": self.pending_balance_proposal,
             "has_acted_intermediate": self.has_acted_intermediate,
         }
         if is_self or reveal_cards:
@@ -138,6 +163,8 @@ class Player:
                 data["tp_hand"] = [c.to_dict() for c in self.tp_hand]
             if self.he_hand:
                 data["he_hand"] = [c.to_dict() for c in self.he_hand]
+            if self.split_hands:
+                data["split_hands"] = [[c.to_dict() for c in grp] for grp in self.split_hands]
         return data
 
 
@@ -153,6 +180,10 @@ class Room:
     pre_pause_status: Optional[RoomStatus] = None
     game_mode: str = "holdem"
     next_game_mode: Optional[str] = None
+    last_announced_mode: Optional[str] = None
+    last_bb_seat: Optional[int] = None
+    last_winner_ids: list[str] = field(default_factory=list)
+    pending_mode_selection: Optional[dict[str, Any]] = None
     hand_number: int = 0
     dealer_seat: int = -1
     hand_state: Optional[Any] = None
@@ -161,7 +192,13 @@ class Room:
     seq: int = 0
 
     def is_mid_hand(self) -> bool:
-        return self.status in (RoomStatus.PLAYING, RoomStatus.PAUSED, RoomStatus.RABBIT_VOTE)
+        return self.status in (
+            RoomStatus.PLAYING,
+            RoomStatus.PAUSED,
+            RoomStatus.RABBIT_VOTE,
+            RoomStatus.MODE_SELECT,
+            RoomStatus.MODE_ANNOUNCE,
+        )
 
     def seated_players(self) -> list[Player]:
         return sorted(

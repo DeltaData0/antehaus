@@ -35,15 +35,18 @@ export function SeatPod({
   const isWaitingNext = player.status === 'waiting_next_hand';
   const isAllIn = player.status === 'all_in';
 
-  const hasPartitionedReveal = Boolean(
+  const hasPartitionedSplit = Boolean(
     revealedCards &&
       ((revealedCards.tp_hand && revealedCards.tp_hand.length > 0) ||
         (revealedCards.he_hand && revealedCards.he_hand.length > 0))
   );
-  const tpCards: Card[] = hasPartitionedReveal ? (revealedCards?.tp_hand ?? []) : [];
-  const pokerCards: Card[] = hasPartitionedReveal
+  const split321: Card[] = revealedCards?.split_hands ? revealedCards.split_hands.flat() : [];
+  const tpCards: Card[] = hasPartitionedSplit ? (revealedCards?.tp_hand ?? []) : [];
+  const pokerCards: Card[] = hasPartitionedSplit
     ? (revealedCards?.he_hand ?? [])
-    : (revealedCards?.cards ?? []);
+    : split321.length > 0
+      ? split321
+      : (revealedCards?.cards ?? []);
   const hasAnyReveal = tpCards.length > 0 || pokerCards.length > 0;
 
   return (
@@ -59,8 +62,9 @@ export function SeatPod({
             isFolded ? 'opacity-65' : ''
           }`}
         >
-          {pokerCards.slice(0, 5).map((c, idx) => {
-            const mid = (Math.min(pokerCards.length, 5) - 1) / 2;
+          {pokerCards.slice(0, 6).map((c, idx) => {
+            const count = Math.min(pokerCards.length, 6);
+            const mid = (count - 1) / 2;
             const angle = (idx - mid) * 5;
             return (
               <div
@@ -130,7 +134,15 @@ export function SeatPod({
         {tpCards.length > 0 ? (
           <div
             className="flex -space-x-1 md:-space-x-1.5 ml-auto flex-shrink-0"
-            title={mode === 'seven77' ? '777 Target Hand' : 'Teen Patti Hand'}
+            title={
+              mode === 'five55'
+                ? '555 Target Hand'
+                : mode === 'seven77'
+                  ? '777 Target Hand'
+                  : mode === 'nine99'
+                    ? '999 Target Hand'
+                    : 'Teen Patti Hand'
+            }
           >
             {tpCards.slice(0, 3).map((c) => (
               <PlayingCard
@@ -154,7 +166,7 @@ export function SeatPod({
             NEXT
           </div>
         ) : !hasAnyReveal && player.card_count > 0 ? (
-          <CardBack count={Math.min(player.card_count, 5)} />
+          <CardBack count={Math.min(player.card_count, 6)} />
         ) : null}
 
         {isAllIn && (

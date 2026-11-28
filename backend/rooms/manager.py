@@ -221,6 +221,86 @@ class RoomManager:
                 player.status = PlayerStatus.SEATED
         return True, "", player, staged
 
+    def propose_exact_balance(
+        self, room_id: str, host_id: str, player_id: str, target_balance: int
+    ) -> tuple[bool, str, Optional[Player], bool, bool]:
+        """Set host's own exact stack directly or propose exact stack change to another player."""
+        room = self.get_room(room_id)
+        if not room:
+            return False, "Room not found", None, False, False
+        if room.host_id != host_id:
+            return False, "Only the host can modify balances", None, False, False
+        player = room.players.get(player_id)
+        if not player or player.seat_index is None:
+            return False, "Seated player not found", None, False, False
+
+        clean_target = max(0, int(target_balance))
+        staged = room.is_mid_hand()
+        if player_id == host_id:
+            player.pending_balance_proposal = None
+            if staged:
+                player.pending_target_stack = clean_target
+                room.add_log(
+                    f"Host scheduled self balance update to ${clean_target:,} (applies next hand)."
+                )
+            else:
+                old_stack = player.stack
+                player.stack = clean_target
+                if player.stack <= 0:
+                    player.status = PlayerStatus.SITTING_OUT
+                elif player.status == PlayerStatus.SITTING_OUT and not player.wants_sit_out:
+                    player.status = PlayerStatus.SEATED
+                room.add_log(
+                    f"Host updated self balance: ${old_stack:,} -> ${clean_target:,}."
+                )
+            return True, "", player, False, staged
+
+        player.pending_balance_proposal = clean_target
+        room.add_log(
+            f"Host proposed setting {player.display_name}'s balance to ${clean_target:,} (awaiting approval)."
+        )
+        return True, "", player, True, staged
+
+    def respond_balance_proposal(
+        self, room_id: str, player_id: str, accept: bool
+    ) -> tuple[bool, str, Optional[Player], Optional[int], bool]:
+        """Player accepts or declines a host exact-balance modification proposal."""
+        room = self.get_room(room_id)
+        if not room:
+            return False, "Room not found", None, None, False
+        player = room.players.get(player_id)
+        if not player or player.seat_index is None:
+            return False, "Seated player not found", None, None, False
+        if player.pending_balance_proposal is None:
+            return False, "No pending balance change proposal", None, None, False
+
+        proposed = player.pending_balance_proposal
+        player.pending_balance_proposal = None
+        staged = room.is_mid_hand()
+
+        if not accept:
+            room.add_log(
+                f"{player.display_name} declined host balance change to ${proposed:,}."
+            )
+            return True, "", player, None, staged
+
+        if staged:
+            player.pending_target_stack = proposed
+            room.add_log(
+                f"{player.display_name} accepted balance update to ${proposed:,} (applies next hand)."
+            )
+        else:
+            old_stack = player.stack
+            player.stack = proposed
+            if player.stack <= 0:
+                player.status = PlayerStatus.SITTING_OUT
+            elif player.status == PlayerStatus.SITTING_OUT and not player.wants_sit_out:
+                player.status = PlayerStatus.SEATED
+            room.add_log(
+                f"{player.display_name} accepted balance update: ${old_stack:,} -> ${proposed:,}."
+            )
+        return True, "", player, proposed, staged
+
     def update_settings(
         self, room_id: str, host_id: str, updates: dict[str, Any]
     ) -> tuple[bool, str, bool]:
@@ -280,9 +360,16 @@ class RoomManager:
             room.next_game_mode = None
 
         for player in room.seated_players():
+            if player.pending_target_stack is not None:
+                player.stack = max(0, player.pending_target_stack)
+                player.pending_target_stack = None
+
             if player.pending_stack_delta != 0:
                 player.stack = max(0, player.stack + player.pending_stack_delta)
                 player.pending_stack_delta = 0
+
+            if not player.wants_sit_out:
+                player.paid_first_sitout_blind = False
 
             # Keep hole_cards/tp_hand/he_hand until the next hand starts so players
             # can still view their own hand and optionally show cards post-round.

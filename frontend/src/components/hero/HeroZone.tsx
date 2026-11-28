@@ -5,6 +5,7 @@ import { MaterialIcon } from '../shared/MaterialIcon';
 import { DiscardTray } from '../modes/DiscardTray';
 import { DrawTray } from '../modes/DrawTray';
 import { PartitionTray } from '../modes/PartitionTray';
+import { Partition321Tray } from '../modes/Partition321Tray';
 import { TimerRing } from '../seats/TimerRing';
 
 export function HeroZone() {
@@ -12,7 +13,7 @@ export function HeroZone() {
   const session = useGameStore((s) => s.session);
   const myCards = useGameStore((s) => s.myCards);
   const setRebuyModalOpen = useGameStore((s) => s.setRebuyModalOpen);
-  const { showCards } = useActions();
+  const { showCards, toggleSitOut } = useActions();
 
   if (!room || !session) return null;
 
@@ -25,10 +26,14 @@ export function HeroZone() {
   const isMyTurn = hand?.active_player_id === me.player_id;
   const isDealer = room.dealer_seat === me.seat_index;
 
+  const is321 = hand?.mode === 'three_two_one';
   const showDiscardTray =
     phase === 'discard' && inHand && !me.has_acted_intermediate && myCards.length === 3;
   const showPartitionTray =
-    phase === 'partition' && inHand && !me.has_acted_intermediate && myCards.length === 5;
+    phase === 'partition' &&
+    inHand &&
+    !me.has_acted_intermediate &&
+    (myCards.length === 5 || (is321 && myCards.length === 6));
   const showDrawTray =
     phase === 'draw' && inHand && !me.has_acted_intermediate && myCards.length === 5;
 
@@ -76,7 +81,11 @@ export function HeroZone() {
       {showDiscardTray ? (
         <DiscardTray cards={myCards} />
       ) : showPartitionTray ? (
-        <PartitionTray cards={myCards} mode={hand?.mode} />
+        is321 ? (
+          <Partition321Tray cards={myCards} />
+        ) : (
+          <PartitionTray cards={myCards} mode={hand?.mode} />
+        )
       ) : showDrawTray ? (
         <DrawTray cards={myCards} />
       ) : (
@@ -180,10 +189,24 @@ export function HeroZone() {
             className={`flex items-center gap-1.5 ml-auto flex-shrink-0 transition-opacity ${
               me.status === 'folded' ? 'opacity-40 grayscale' : ''
             }`}
-            title={hand?.mode === 'seven77' ? 'Your 777 Hand' : 'Your Teen Patti Hand'}
+            title={
+              hand?.mode === 'five55'
+                ? 'Your 555 Hand'
+                : hand?.mode === 'seven77'
+                  ? 'Your 777 Hand'
+                  : hand?.mode === 'nine99'
+                    ? 'Your 999 Hand'
+                    : 'Your Teen Patti Hand'
+            }
           >
             <span className="font-label-fine text-[8px] uppercase tracking-wider text-primary/70 font-bold">
-              {hand?.mode === 'seven77' ? '777' : 'TP'}
+              {hand?.mode === 'five55'
+                ? '555'
+                : hand?.mode === 'seven77'
+                  ? '777'
+                  : hand?.mode === 'nine99'
+                    ? '999'
+                    : 'TP'}
             </span>
             <div className="flex -space-x-1.5 flex-shrink-0">
               {heroTpCards.map((card) => (
@@ -218,6 +241,25 @@ export function HeroZone() {
           >
             Rebuy Pending
           </span>
+        )}
+
+        {me.stack > 0 && (
+          <button
+            type="button"
+            title={me.wants_sit_out ? 'Sit back in next hand' : 'Sit out next hand'}
+            onClick={() => toggleSitOut(!me.wants_sit_out)}
+            className={`${
+              heroTpCards.length > 0 || isBusted || me.pending_rebuy_request !== null
+                ? 'ml-1'
+                : 'ml-auto'
+            } px-2 py-1 rounded text-[9px] font-label-fine uppercase font-bold tracking-wider transition-colors flex-shrink-0 border ${
+              me.wants_sit_out
+                ? 'bg-primary/20 border-primary/50 text-primary'
+                : 'bg-surface-container hover:bg-surface-container-high border-outline-variant/30 text-on-surface-variant'
+            }`}
+          >
+            {me.wants_sit_out ? 'Sitting Out' : 'Sit Out'}
+          </button>
         )}
       </div>
     </div>

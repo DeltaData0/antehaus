@@ -14,6 +14,9 @@ class PokerPattiMode(GameMode):
     name = "pokerpatti"
     label = "PokerPatti 3+2"
     hole_card_count = 5
+    category = "multimodes"
+    tag = "VIP Special"
+    description = "5 hole cards split after final bet into 3 Teen Patti + 2 Hold'em. Splits pots 50/50."
     _front_label = "TP"
 
     def _evaluate_front_3card(

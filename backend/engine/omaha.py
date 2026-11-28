@@ -9,6 +9,9 @@ class OmahaMode(TexasHoldemMode):
     name = "omaha"
     label = "Omaha"
     hole_card_count = 4
+    category = "omaha"
+    tag = "2+3 Exact"
+    description = "4 hole cards dealt, 5 community board cards. Showdown must use exactly 2 hole + 3 board cards."
 
     def _evaluate_player_hand(
         self, hole_cards: list[Card], community_cards: list[Card]

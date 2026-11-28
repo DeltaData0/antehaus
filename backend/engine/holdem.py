@@ -13,6 +13,9 @@ class TexasHoldemMode(GameMode):
     name = "holdem"
     label = "Texas Hold'em"
     hole_card_count = 2
+    category = "holdem"
+    tag = "Classic 2-Card"
+    description = "2 hole cards dealt, 5 community board cards. Best 5-card combination wins the pot."
 
     def _evaluate_player_hand(
         self, hole_cards: list[Card], community_cards: list[Card]
