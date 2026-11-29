@@ -109,38 +109,49 @@ def evaluate_5card_with_jokers(cards: list[Card]) -> tuple[tuple[int, tuple[int,
     return (0, tuple(ranks)), f"{RANK_NAMES[ranks[0]]} High"
 
 
-def evaluate_best_joker_holdem(
+def evaluate_best_joker_holdem_with_cards(
     hole_cards: list[Card], community_cards: list[Card]
-) -> tuple[tuple[int, tuple[int, ...]], str]:
-    """Return best 5-card hand from hole + community cards supporting wild Jokers."""
+) -> tuple[tuple[int, tuple[int, ...]], str, list[Card]]:
+    """Return (score, label, best_5_cards) from hole + community cards supporting wild Jokers."""
     all_cards = [*hole_cards, *community_cards]
     if len(all_cards) < 5:
         naturals = [c for c in all_cards if not c.is_joker]
         jokers = len(all_cards) - len(naturals)
         ranks = sorted((c.rank for c in naturals), reverse=True)
         if jokers >= 2 and not ranks:
-            return (1, (14,)), "Pocket Aces (Wild)"
+            return (1, (14,)), "Pocket Aces (Wild)", list(all_cards)
         if jokers > 0 and ranks:
             best_r = ranks[0]
             if jokers + Counter(ranks)[best_r] == 3:
-                return (3, (best_r,)), f"Trips {PLURAL_RANK_LABELS[best_r]}"
-            return (1, (best_r,)), f"Pair of {PLURAL_RANK_LABELS[best_r]}"
+                return (3, (best_r,)), f"Trips {PLURAL_RANK_LABELS[best_r]}", list(all_cards)
+            return (1, (best_r,)), f"Pair of {PLURAL_RANK_LABELS[best_r]}", list(all_cards)
         counts = Counter(ranks)
         groups = sorted(counts.items(), key=lambda kv: (kv[1], kv[0]), reverse=True)
         if groups and groups[0][1] == 2:
-            return (1, tuple(r for r, _ in groups)), f"Pocket {PLURAL_RANK_LABELS[groups[0][0]]}"
+            return (1, tuple(r for r, _ in groups)), f"Pocket {PLURAL_RANK_LABELS[groups[0][0]]}", list(all_cards)
         if ranks:
-            return (0, tuple(ranks)), f"{RANK_NAMES[ranks[0]]} High"
-        return (0, ()), "No Cards"
+            return (0, tuple(ranks)), f"{RANK_NAMES[ranks[0]]} High", list(all_cards)
+        return (0, ()), "No Cards", []
 
     best_score: tuple[int, tuple[int, ...]] | None = None
     best_label = ""
+    best_combo: list[Card] = []
     for combo in combinations(all_cards, 5):
-        score, label = evaluate_5card_with_jokers(list(combo))
+        combo_list = list(combo)
+        score, label = evaluate_5card_with_jokers(combo_list)
         if best_score is None or score > best_score:
             best_score = score
             best_label = label
+            best_combo = combo_list
 
     assert best_score is not None
-    return best_score, best_label
+    return best_score, best_label, best_combo
+
+
+def evaluate_best_joker_holdem(
+    hole_cards: list[Card], community_cards: list[Card]
+) -> tuple[tuple[int, tuple[int, ...]], str]:
+    """Return best 5-card hand from hole + community cards supporting wild Jokers."""
+    score, label, _ = evaluate_best_joker_holdem_with_cards(hole_cards, community_cards)
+    return score, label
 

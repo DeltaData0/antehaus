@@ -209,6 +209,12 @@ class AntehausWSClient {
         break;
       }
 
+      case 'hand:reveal_stage': {
+        this.soundHooks.onDeal?.();
+        store.setTimerSnapshot('reveal', Number(p.timer_ms), Number(p.timer_ms), null, false);
+        break;
+      }
+
       case 'hand:discard_done': {
         if (p.player_id === store.session?.playerId && Array.isArray(p.your_remaining_cards)) {
           store.setMyCards(p.your_remaining_cards as Card[]);

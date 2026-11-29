@@ -32,10 +32,11 @@ class FiveCardDrawMode(TexasHoldemMode):
     def get_intermediate_timer_seconds(self, settings: RoomSettings) -> int:
         return settings.draw_timer_seconds
 
-    def _evaluate_player_hand(
+    def _evaluate_player_hand_with_cards(
         self, hole_cards: list[Card], community_cards: list[Card]
-    ) -> tuple[tuple[int, tuple[int, ...]], str]:
-        return evaluate_5card(hole_cards)
+    ) -> tuple[tuple[int, tuple[int, ...]], str, list[Card]]:
+        score, desc = evaluate_5card(hole_cards)
+        return score, desc, list(hole_cards)
 
     def hero_hint(self, player: Player, community_cards: list[Card]) -> Optional[str]:
         if len(player.hole_cards) != 5 or player.status == PlayerStatus.FOLDED:

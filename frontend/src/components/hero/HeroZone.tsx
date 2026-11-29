@@ -36,16 +36,55 @@ export function HeroZone() {
     (myCards.length === 5 || (is321 && myCards.length === 6));
   const showDrawTray =
     phase === 'draw' && inHand && !me.has_acted_intermediate && myCards.length === 5;
+  const isPickingTray = showDiscardTray || showPartitionTray || showDrawTray;
 
   const isPostRound = room.status === 'between_hands' || room.status === 'rabbit_vote';
   const alreadyRevealed = Boolean(hand?.showdown_result?.revealed_hands?.[me.player_id]);
   const canShowCards = isPostRound && myCards.length > 0 && !alreadyRevealed;
 
+  const isStagedOrSettledSplit = Boolean(
+    (hand?.phase === 'reveal' || hand?.phase === 'showdown') && hand.current_reveal_stage
+  );
+  const activeStage = isStagedOrSettledSplit ? hand?.current_reveal_stage : null;
+  const stageIdx = hand?.reveal_stage_index ?? (activeStage?.stage_index ?? 0);
+  const isHeroStageWinner = Boolean(activeStage?.winners.includes(me.player_id));
+  const highlightCodes = new Set(activeStage?.winning_card_codes ?? []);
+
   const hasPartitionedSplit = Boolean(
     me.tp_hand && me.tp_hand.length === 3 && me.he_hand && me.he_hand.length === 2
   );
-  const heroPokerCards = hasPartitionedSplit ? me.he_hand! : myCards;
-  const heroTpCards = hasPartitionedSplit ? me.tp_hand! : [];
+  const has321Split = Boolean(me.split_hands && me.split_hands.length === 3);
+
+  let heroPokerCards = myCards;
+  let heroUsedCards: typeof myCards = [];
+  let heroUsedLabel = 'USED';
+
+  if (isStagedOrSettledSplit && has321Split && me.status !== 'folded') {
+    const groups = me.split_hands!;
+    const activeIdx = hand?.phase === 'reveal' ? stageIdx : groups.length - 1;
+    heroPokerCards = groups[activeIdx] ?? myCards;
+    heroUsedCards = groups.slice(0, activeIdx).flat();
+  } else if (isStagedOrSettledSplit && hasPartitionedSplit && me.status !== 'folded') {
+    if (hand?.phase === 'reveal' && stageIdx === 0) {
+      heroPokerCards = me.he_hand!;
+      heroUsedCards = [];
+    } else {
+      heroPokerCards = me.tp_hand!;
+      heroUsedCards = me.he_hand!;
+      heroUsedLabel = 'HE';
+    }
+  } else if (hasPartitionedSplit) {
+    heroPokerCards = me.he_hand!;
+    heroUsedCards = me.tp_hand!;
+    heroUsedLabel =
+      hand?.mode === 'five55'
+        ? '555'
+        : hand?.mode === 'seven77'
+          ? '777'
+          : hand?.mode === 'nine99'
+            ? '999'
+            : 'TP';
+  }
 
   const initials = me.display_name
     .split(/\s+/)
@@ -57,10 +96,18 @@ export function HeroZone() {
   const isBusted = me.stack <= 0 && !room.is_locked;
 
   return (
-    <div className="absolute -bottom-14 md:-bottom-11 left-1/2 -translate-x-1/2 flex flex-col items-center z-40">
+    <div
+      className={`absolute ${
+        isPickingTray
+          ? '-bottom-16 md:-bottom-16'
+          : is321
+            ? '-bottom-14 md:-bottom-14'
+            : '-bottom-14 md:-bottom-11'
+      } left-1/2 -translate-x-1/2 flex flex-col items-center z-40`}
+    >
       {/* Hero Bet Pill & Dealer Puck above cards */}
-      {(me.current_bet > 0 || isDealer) && (
-        <div className="flex items-center gap-1.5 mb-2">
+      {(me.current_bet > 0 || isDealer) && !isPickingTray && (
+        <div className="flex items-center gap-1.5 mb-1">
           {me.current_bet > 0 && (
             <div className="bg-surface-container-lowest/90 px-2.5 py-0.5 rounded-full flex items-center gap-1.5 shadow-md border border-outline-variant/30">
               <span className="w-2 h-2 rounded-full bg-primary" />
@@ -93,11 +140,9 @@ export function HeroZone() {
           {/* Fanned Poker / Hole Cards above the pillbox */}
           {heroPokerCards.length > 0 && (
             <div
-              className={`flex items-center ${
-                heroPokerCards.length > 3 ? '-space-x-4 md:-space-x-3' : '-space-x-3'
-              } mb-2 transition-opacity ${
-                me.status === 'folded' ? 'opacity-40 grayscale' : ''
-              }`}
+              className={`flex items-center ${heroPokerCards.length > 3 ? '-space-x-4 md:-space-x-3' : '-space-x-3'
+                } mb-2 transition-opacity ${me.status === 'folded' ? 'opacity-40 grayscale' : ''
+                }`}
             >
               {heroPokerCards.map((card, idx) => {
                 const mid = (heroPokerCards.length - 1) / 2;
@@ -108,7 +153,12 @@ export function HeroZone() {
                     style={{ transform: `rotate(${angle}deg)` }}
                     className="origin-bottom transition-transform hover:-translate-y-2"
                   >
-                    <PlayingCard card={card} size="lg" index={idx} />
+                    <PlayingCard
+                      card={card}
+                      size={heroPokerCards.length >= 5 ? 'md' : 'lg'}
+                      index={idx}
+                      highlighted={isHeroStageWinner && highlightCodes.has(card.code)}
+                    />
                   </div>
                 );
               })}
@@ -142,9 +192,8 @@ export function HeroZone() {
 
       {/* Hero Player Profile HUD Badge */}
       <div
-        className={`bg-surface-container-high/95 backdrop-blur-md px-2 md:px-space-md py-1 md:py-1.5 rounded-xl flex items-center gap-2 md:gap-space-md shadow-[0_10px_30px_rgba(0,0,0,0.9)] min-w-[180px] md:min-w-[220px] border ${
-          isMyTurn ? 'border-primary shadow-[0_0_20px_rgba(242,202,80,0.25)]' : 'border-outline-variant/30'
-        }`}
+        className={`bg-surface-container-high/95 backdrop-blur-md px-2 md:px-space-md py-1 md:py-1.5 rounded-xl flex items-center gap-2 md:gap-space-md shadow-[0_10px_30px_rgba(0,0,0,0.9)] min-w-[180px] md:min-w-[220px] border ${isMyTurn ? 'border-primary shadow-[0_0_20px_rgba(242,202,80,0.25)]' : 'border-outline-variant/30'
+          }`}
       >
         <div className="relative">
           {isMyTurn ? (
@@ -184,37 +233,22 @@ export function HeroZone() {
           </div>
         </div>
 
-        {heroTpCards.length > 0 && (
+        {heroUsedCards.length > 0 && (
           <div
-            className={`flex items-center gap-1.5 ml-auto flex-shrink-0 transition-opacity ${
-              me.status === 'folded' ? 'opacity-40 grayscale' : ''
-            }`}
-            title={
-              hand?.mode === 'five55'
-                ? 'Your 555 Hand'
-                : hand?.mode === 'seven77'
-                  ? 'Your 777 Hand'
-                  : hand?.mode === 'nine99'
-                    ? 'Your 999 Hand'
-                    : 'Your Teen Patti Hand'
-            }
+            className={`flex items-center gap-1.5 ml-auto flex-shrink-0 transition-opacity ${me.status === 'folded' ? 'opacity-40 grayscale' : ''
+              }`}
+            title="Used / Split Cards"
           >
             <span className="font-label-fine text-[8px] uppercase tracking-wider text-primary/70 font-bold">
-              {hand?.mode === 'five55'
-                ? '555'
-                : hand?.mode === 'seven77'
-                  ? '777'
-                  : hand?.mode === 'nine99'
-                    ? '999'
-                    : 'TP'}
+              {heroUsedLabel}
             </span>
-            <div className="flex -space-x-1.5 flex-shrink-0">
-              {heroTpCards.map((card) => (
+            <div className={`flex ${heroUsedCards.length > 3 ? '-space-x-2.5' : '-space-x-1.5'} flex-shrink-0`}>
+              {heroUsedCards.map((card) => (
                 <PlayingCard
-                  key={`${hand?.hand_number}-tp-${card.code}`}
+                  key={`${hand?.hand_number}-used-${card.code}`}
                   card={card}
                   size="sm"
-                  className="flex-shrink-0 !w-6 !h-9 md:!w-7 md:!h-10 !p-0.5 [&_div]:!text-[9px] md:[&_div]:!text-[10px] [&_div:nth-child(2)]:!text-[11px] md:[&_div:nth-child(2)]:!text-xs"
+                  className="flex-shrink-0 !w-6 !h-9 md:!w-7 md:!h-10"
                 />
               ))}
             </div>
@@ -225,9 +259,8 @@ export function HeroZone() {
           <button
             type="button"
             onClick={() => setRebuyModalOpen(true)}
-            className={`${
-              heroTpCards.length > 0 ? 'ml-1' : 'ml-auto'
-            } px-2.5 py-1 rounded bg-primary-container hover:bg-primary text-on-primary font-label-action text-[10px] uppercase font-bold tracking-wider transition-colors flex-shrink-0`}
+            className={`${heroUsedCards.length > 0 ? 'ml-1' : 'ml-auto'
+              } px-2.5 py-1 rounded bg-primary-container hover:bg-primary text-on-primary font-label-action text-[10px] uppercase font-bold tracking-wider transition-colors flex-shrink-0`}
           >
             Rebuy
           </button>
@@ -235,9 +268,8 @@ export function HeroZone() {
 
         {me.pending_rebuy_request !== null && (
           <span
-            className={`${
-              heroTpCards.length > 0 ? 'ml-1' : 'ml-auto'
-            } px-2 py-0.5 rounded bg-secondary-container text-secondary-fixed font-label-fine text-[9px] uppercase flex-shrink-0`}
+            className={`${heroUsedCards.length > 0 ? 'ml-1' : 'ml-auto'
+              } px-2 py-0.5 rounded bg-secondary-container text-secondary-fixed font-label-fine text-[9px] uppercase flex-shrink-0`}
           >
             Rebuy Pending
           </span>
@@ -248,15 +280,13 @@ export function HeroZone() {
             type="button"
             title={me.wants_sit_out ? 'Sit back in next hand' : 'Sit out next hand'}
             onClick={() => toggleSitOut(!me.wants_sit_out)}
-            className={`${
-              heroTpCards.length > 0 || isBusted || me.pending_rebuy_request !== null
+            className={`${heroUsedCards.length > 0 || isBusted || me.pending_rebuy_request !== null
                 ? 'ml-1'
                 : 'ml-auto'
-            } px-2 py-1 rounded text-[9px] font-label-fine uppercase font-bold tracking-wider transition-colors flex-shrink-0 border ${
-              me.wants_sit_out
+              } px-2 py-1 rounded text-[9px] font-label-fine uppercase font-bold tracking-wider transition-colors flex-shrink-0 border ${me.wants_sit_out
                 ? 'bg-primary/20 border-primary/50 text-primary'
                 : 'bg-surface-container hover:bg-surface-container-high border-outline-variant/30 text-on-surface-variant'
-            }`}
+              }`}
           >
             {me.wants_sit_out ? 'Sitting Out' : 'Sit Out'}
           </button>

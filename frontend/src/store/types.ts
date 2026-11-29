@@ -71,6 +71,7 @@ export type TimerKind =
   | 'discard'
   | 'partition'
   | 'draw'
+  | 'reveal'
   | 'rabbit_vote'
   | 'mode_select'
   | 'mode_announce';
@@ -145,12 +146,30 @@ export interface PotResult {
   board_descs?: string[];
 }
 
+export interface RevealStage {
+  stage_index: number;
+  key: string;
+  title: string;
+  board_index: number | null;
+  winners: string[];
+  winning_desc: string;
+  winning_card_codes: string[];
+  payouts: Record<string, number>;
+  pot_breakdown: Array<{
+    pot_name: string;
+    amount: number;
+    winners: string[];
+    desc: string;
+  }>;
+}
+
 export interface ShowdownPayload {
   mode: GameModeName;
   uncontested?: boolean;
   pot_results: PotResult[];
   total_payouts: Record<string, number>;
   winners: string[];
+  reveal_stages?: RevealStage[];
   revealed_hands: Record<
     string,
     {
@@ -187,6 +206,8 @@ export interface HandProjection {
   turn_info: TurnInfo | null;
   hero_hint: string | null;
   showdown_result: ShowdownPayload | null;
+  reveal_stage_index?: number | null;
+  current_reveal_stage?: RevealStage | null;
   rabbit_vote: RabbitVoteSummary | null;
   rabbit_revealed_cards: Card[];
   rabbit_revealed_boards?: Card[][];

@@ -2,8 +2,13 @@ from typing import Any, Optional
 
 from engine.base import GameMode
 from engine.deck import Card, Deck
-from engine.pot import calculate_pots, distribute_multi_board_pot
-from evaluators.omaha_eval import evaluate_exact_k_holdem
+from engine.pot import (
+    calculate_pots,
+    distribute_chips_with_odd_rule,
+    distribute_multi_board_pot,
+    sort_by_left_of_dealer,
+)
+from evaluators.omaha_eval import evaluate_exact_k_holdem, evaluate_exact_k_holdem_with_cards
 from rooms.models import Player, PlayerStatus, Room, RoomSettings
 
 
@@ -142,6 +147,7 @@ class ThreeTwoOneMode(GameMode):
             for i in range(3)
         ]
         b_scores: list[dict[str, tuple[tuple[int, tuple[int, ...]], str]]] = [{}, {}, {}]
+        b_best_cards: list[dict[str, list[Card]]] = [{}, {}, {}]
         for p in players:
             if p.player_id in folded_ids:
                 continue
@@ -152,12 +158,16 @@ class ThreeTwoOneMode(GameMode):
                     list(p.hole_cards[5:6]),
                 ]
             for bi, exact_h in enumerate((3, 2, 1)):
-                b_scores[bi][p.player_id] = evaluate_exact_k_holdem(
+                score, desc, best_5 = evaluate_exact_k_holdem_with_cards(
                     p.split_hands[bi], boards[bi], exact_hole=exact_h
                 )
+                b_scores[bi][p.player_id] = (score, desc)
+                b_best_cards[bi][p.player_id] = best_5
 
         total_payouts: dict[str, int] = {}
         pot_results: list[dict[str, Any]] = []
+        stage_payouts: list[dict[str, int]] = [{}, {}, {}]
+        stage_breakdowns: list[list[dict[str, Any]]] = [[], [], []]
 
         for idx, pot in enumerate(pots):
             eligible = [pid for pid in pot.eligible_player_ids if pid in b_scores[0]]
@@ -178,10 +188,38 @@ class ThreeTwoOneMode(GameMode):
             for pid, amt in payouts.items():
                 total_payouts[pid] = total_payouts.get(pid, 0) + amt
 
+            base = pot.amount // 3
+            rem = pot.amount % 3
+            extra_boards = set(
+                sorted(
+                    range(3),
+                    key=lambda bi: (
+                        (seat_map[sort_by_left_of_dealer(board_winners[bi], seat_map, dealer_seat, max_seats)[0]] - dealer_seat - 1)
+                        % max_seats,
+                        bi,
+                    ),
+                )[:rem]
+            )
+            pot_name = "Main Pot" if idx == 0 else f"Side Pot {idx}"
+            for bi in range(3):
+                share = base + (1 if bi in extra_boards else 0)
+                for pid, amt in distribute_chips_with_odd_rule(
+                    share, board_winners[bi], seat_map, dealer_seat, max_seats
+                ).items():
+                    stage_payouts[bi][pid] = stage_payouts[bi].get(pid, 0) + amt
+                stage_breakdowns[bi].append(
+                    {
+                        "pot_name": pot_name,
+                        "amount": share,
+                        "winners": board_winners[bi],
+                        "desc": board_descs[bi],
+                    }
+                )
+
             pot_results.append(
                 {
                     "pot_index": idx,
-                    "name": "Main Pot" if idx == 0 else f"Side Pot {idx}",
+                    "name": pot_name,
                     "amount": pot.amount,
                     "board_winners": board_winners,
                     "board_descs": board_descs,
@@ -189,6 +227,31 @@ class ThreeTwoOneMode(GameMode):
                     "winners": sorted(payouts.keys()),
                 }
             )
+
+        reveal_stages: list[dict[str, Any]] = []
+        if pot_results:
+            for bi, exact_h in enumerate((3, 2, 1)):
+                ws = list(
+                    dict.fromkeys(pid for b in stage_breakdowns[bi] for pid in b["winners"])
+                )
+                winning_codes = list(
+                    dict.fromkeys(
+                        c.code for pid in ws for c in b_best_cards[bi].get(pid, [])
+                    )
+                )
+                reveal_stages.append(
+                    {
+                        "stage_index": bi,
+                        "key": f"b{bi + 1}",
+                        "title": f"Board {bi + 1} ({exact_h}+{5 - exact_h})",
+                        "board_index": bi,
+                        "winners": ws,
+                        "winning_desc": stage_breakdowns[bi][0]["desc"],
+                        "winning_card_codes": winning_codes,
+                        "payouts": stage_payouts[bi],
+                        "pot_breakdown": stage_breakdowns[bi],
+                    }
+                )
 
         revealed_hands = {
             pid: {
@@ -206,6 +269,7 @@ class ThreeTwoOneMode(GameMode):
             "total_payouts": total_payouts,
             "winners": all_winners,
             "revealed_hands": revealed_hands,
+            "reveal_stages": reveal_stages,
         }
 
     def evaluate_showdown(

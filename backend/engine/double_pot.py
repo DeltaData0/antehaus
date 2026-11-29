@@ -3,7 +3,7 @@ from typing import Any, Optional
 from engine.deck import Card
 from engine.holdem import TexasHoldemMode
 from engine.pot import calculate_pots, distribute_multi_board_pot
-from evaluators.holdem_eval import evaluate_best_holdem
+from evaluators.holdem_eval import evaluate_best_holdem, evaluate_best_holdem_with_cards
 from rooms.models import Player, PlayerStatus
 
 
@@ -43,14 +43,15 @@ class DoublePotMode(TexasHoldemMode):
         board1 = community_boards[0] if len(community_boards) > 0 else []
         board2 = community_boards[1] if len(community_boards) > 1 else []
 
-        b_scores: list[dict[str, tuple[tuple[int, tuple[int, ...]], str]]] = [{}, {}]
+        b_scores: list[dict[str, tuple[tuple[int, tuple[int, ...]], str, list[Card]]]] = [{}, {}]
         for p in players:
             if p.player_id not in folded_ids:
-                b_scores[0][p.player_id] = evaluate_best_holdem(p.hole_cards, board1)
-                b_scores[1][p.player_id] = evaluate_best_holdem(p.hole_cards, board2)
+                b_scores[0][p.player_id] = evaluate_best_holdem_with_cards(p.hole_cards, board1)
+                b_scores[1][p.player_id] = evaluate_best_holdem_with_cards(p.hole_cards, board2)
 
         total_payouts: dict[str, int] = {}
         pot_results: list[dict[str, Any]] = []
+        winning_codes: set[str] = set()
 
         for idx, pot in enumerate(pots):
             eligible = [pid for pid in pot.eligible_player_ids if pid in b_scores[0]]
@@ -64,6 +65,8 @@ class DoublePotMode(TexasHoldemMode):
                 ws = [pid for pid in eligible if b_scores[bi][pid][0] == best]
                 board_winners.append(ws)
                 board_descs.append(b_scores[bi][ws[0]][1])
+                for w in ws:
+                    winning_codes.update(c.code for c in b_scores[bi][w][2])
 
             payouts = distribute_multi_board_pot(
                 pot.amount, board_winners, seat_map, dealer_seat, max_seats
@@ -92,11 +95,25 @@ class DoublePotMode(TexasHoldemMode):
         }
 
         all_winners = sorted(total_payouts.keys(), key=lambda pid: -total_payouts[pid])
+        reveal_stages = [
+            {
+                "stage_index": 0,
+                "pot_type": "double_pot",
+                "title": self.label,
+                "board_index": None,
+                "winners": all_winners,
+                "winning_desc": " / ".join(pot_results[0]["board_descs"]) if pot_results else "",
+                "winning_card_codes": sorted(winning_codes),
+                "payouts": dict(total_payouts),
+                "pot_breakdown": pot_results,
+            }
+        ]
         return {
             "mode": self.name,
             "pot_results": pot_results,
             "total_payouts": total_payouts,
             "winners": all_winners,
             "revealed_hands": revealed_hands,
+            "reveal_stages": reveal_stages,
         }
 

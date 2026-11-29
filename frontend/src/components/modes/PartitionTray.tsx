@@ -96,28 +96,28 @@ export function PartitionTray({
     <motion.div
       initial={{ opacity: 0, y: 18 }}
       animate={{ opacity: 1, y: 0 }}
-      className="mb-2 bg-surface-container-lowest/95 backdrop-blur-xl border border-primary/50 rounded-xl px-4 py-3 shadow-[0_18px_45px_rgba(0,0,0,0.92)] flex flex-col items-center gap-2.5 max-w-[94vw]"
+      className="mb-1 bg-surface-container-lowest/95 backdrop-blur-xl border border-primary/50 rounded-xl px-3 py-2 shadow-[0_18px_45px_rgba(0,0,0,0.92)] flex flex-col items-center gap-1.5 max-w-[94vw]"
     >
-      <div className="flex items-center justify-between w-full gap-4">
-        <div className="flex flex-col">
+      <div className="flex items-center justify-between w-full gap-3">
+        <div className="flex items-center gap-2 flex-wrap">
           <span className="font-label-fine text-[10px] uppercase tracking-widest text-primary font-bold">
-            {targetNum ? `${targetNum} (3+2) Split • Before Reveal` : 'PokerPatti 3+2 Split • Before Reveal'}
+            {targetNum ? `${targetNum} (3+2) Split` : 'PokerPatti 3+2 Split'}
           </span>
-          <span className="font-body-md text-[10px] text-on-surface-variant">
-            Click any card, then click a card in the other hand to swap
+          <span className="font-body-md text-[10px] text-on-surface-variant hidden sm:inline">
+            • Click cards across zones to swap
           </span>
         </div>
-        <span className="font-stack-counter text-xs font-bold px-2.5 py-0.5 rounded-full bg-surface-container text-primary">
+        <span className="font-stack-counter text-xs font-bold px-2 py-0.5 rounded-full bg-surface-container text-primary">
           {frozen ? 'PAUSED' : `${secondsLeft}s`}
         </span>
       </div>
 
-      <div className="flex items-center gap-4 flex-wrap justify-center">
+      <div className="flex items-center gap-2.5 md:gap-3 flex-wrap justify-center">
         {/* 3-Card Front Group (Teen Patti or 555/777/999) */}
-        <div className="bg-surface-container-low/90 border border-primary/35 rounded-lg px-3 py-2 flex flex-col items-center gap-1.5">
+        <div className="bg-surface-container-low/90 border border-primary/35 rounded-lg px-2.5 py-1.5 flex flex-col items-center gap-1">
           <div className="flex items-center gap-1.5">
             <span className="font-label-fine text-[9px] uppercase tracking-wider text-primary font-bold">
-              {targetNum ? `${targetNum} Target (3)` : 'Teen Patti (3)'}
+              {targetNum ? `${targetNum} (3)` : 'Teen Patti (3)'}
             </span>
             {previewTarget && (
               <span className="font-stack-counter text-[10px] px-1.5 py-0.2 rounded bg-primary/20 text-primary font-bold">
@@ -125,7 +125,7 @@ export function PartitionTray({
               </span>
             )}
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5">
             {tpIndices.map((cardIdx) => {
               const card = cards[cardIdx];
               if (!card) return null;
@@ -136,6 +136,7 @@ export function PartitionTray({
                     card={card}
                     size="sm"
                     selected={isSelected}
+                    className="!w-8 md:!w-9"
                     onClick={() => handleCardClick('tp', cardIdx)}
                   />
                 </motion.div>
@@ -145,11 +146,11 @@ export function PartitionTray({
         </div>
 
         {/* 2-Card Hold'em Group */}
-        <div className="bg-surface-container-low/90 border border-secondary/35 rounded-lg px-3 py-2 flex flex-col items-center gap-1.5">
+        <div className="bg-surface-container-low/90 border border-secondary/35 rounded-lg px-2.5 py-1.5 flex flex-col items-center gap-1">
           <span className="font-label-fine text-[9px] uppercase tracking-wider text-secondary font-bold">
             Hold&apos;em (2)
           </span>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5">
             {heIndices.map((cardIdx) => {
               const card = cards[cardIdx];
               if (!card) return null;
@@ -160,6 +161,7 @@ export function PartitionTray({
                     card={card}
                     size="sm"
                     selected={isSelected}
+                    className="!w-8 md:!w-9"
                     onClick={() => handleCardClick('he', cardIdx)}
                   />
                 </motion.div>
@@ -173,7 +175,7 @@ export function PartitionTray({
         type="button"
         disabled={frozen}
         onClick={() => submitPartition(tpIndices, heIndices)}
-        className="w-full py-2 rounded-lg bg-gradient-to-r from-primary to-primary-container text-on-primary font-label-action text-xs uppercase tracking-wider font-bold shadow-lg hover:brightness-105 transition-all disabled:opacity-40"
+        className="w-full py-1.5 rounded-lg bg-gradient-to-r from-primary to-primary-container text-on-primary font-label-action text-xs uppercase tracking-wider font-bold shadow-lg hover:brightness-105 transition-all disabled:opacity-40"
       >
         Lock 3+2 Split
       </button>

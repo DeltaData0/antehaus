@@ -6,7 +6,7 @@ import { useActions } from '../../hooks/useActions';
 import { useTimer } from '../../hooks/useTimer';
 import { useGameStore } from '../../store/useGameStore';
 
-const BOARD_LABELS = ['Board 1 (3 Hole + 2 Board)', 'Board 2 (2 Hole + 3 Board)', 'Board 3 (1 Hole + 4 Board)'];
+const BOARD_LABELS = ['B1 (3+2)', 'B2 (2+3)', 'B3 (1+4)'];
 
 /**
  * Bottom-tray 3+2+1 partition UI for 3-2-1 Split Pot.
@@ -52,32 +52,32 @@ export function Partition321Tray({ cards }: { cards: Card[] }) {
     <motion.div
       initial={{ opacity: 0, y: 18 }}
       animate={{ opacity: 1, y: 0 }}
-      className="mb-2 bg-surface-container-lowest/95 backdrop-blur-xl border border-primary/50 rounded-xl px-3 md:px-4 py-3 shadow-[0_18px_45px_rgba(0,0,0,0.92)] flex flex-col items-center gap-2.5 max-w-[95vw]"
+      className="mb-1 bg-surface-container-lowest/95 backdrop-blur-xl border border-primary/50 rounded-xl px-2.5 md:px-3 py-1.5 shadow-[0_18px_45px_rgba(0,0,0,0.92)] flex flex-col items-center gap-1 max-w-[96vw]"
     >
-      <div className="flex items-center justify-between w-full gap-4">
-        <div className="flex flex-col">
+      <div className="flex items-center justify-between w-full gap-3">
+        <div className="flex items-center gap-2">
           <span className="font-label-fine text-[10px] uppercase tracking-widest text-primary font-bold">
-            3-2-1 Split • Partition Before Reveal
+            3-2-1 Split
           </span>
-          <span className="font-body-md text-[10px] text-on-surface-variant">
-            Click a card, then click another board&apos;s card to swap
+          <span className="font-body-md text-[10px] text-on-surface-variant hidden sm:inline">
+            • Click cards across boards to swap
           </span>
         </div>
-        <span className="font-stack-counter text-xs font-bold px-2.5 py-0.5 rounded-full bg-surface-container text-primary flex-shrink-0">
+        <span className="font-stack-counter text-xs font-bold px-2 py-0.5 rounded-full bg-surface-container text-primary flex-shrink-0">
           {frozen ? 'PAUSED' : `${secondsLeft}s`}
         </span>
       </div>
 
-      <div className="flex items-center gap-2.5 flex-wrap justify-center">
+      <div className="flex items-center gap-2 md:gap-2.5 flex-wrap md:flex-nowrap justify-center">
         {groups.map((grp, gi) => (
           <div
             key={gi}
-            className="bg-surface-container-low/90 border border-primary/30 rounded-lg px-2.5 py-2 flex flex-col items-center gap-1.5"
+            className="bg-surface-container-low/90 border border-primary/30 rounded-lg px-2 py-1 flex flex-col items-center gap-1"
           >
             <span className="font-label-fine text-[9px] uppercase tracking-wider text-primary font-bold">
               {BOARD_LABELS[gi]}
             </span>
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1">
               {grp.map((cardIdx) => {
                 const card = cards[cardIdx];
                 if (!card) return null;
@@ -89,6 +89,7 @@ export function Partition321Tray({ cards }: { cards: Card[] }) {
                       card={card}
                       size="sm"
                       selected={isSelected}
+                      className="!w-7 md:!w-8"
                       onClick={() => handleCardClick(gi, cardIdx)}
                     />
                   </motion.div>
@@ -103,7 +104,7 @@ export function Partition321Tray({ cards }: { cards: Card[] }) {
         type="button"
         disabled={frozen}
         onClick={() => submitPartition321(groups)}
-        className="w-full py-2 rounded-lg bg-gradient-to-r from-primary to-primary-container text-on-primary font-label-action text-xs uppercase tracking-wider font-bold shadow-lg hover:brightness-105 transition-all disabled:opacity-40"
+        className="w-full py-1.5 rounded-lg bg-gradient-to-r from-primary to-primary-container text-on-primary font-label-action text-xs uppercase tracking-wider font-bold shadow-lg hover:brightness-105 transition-all disabled:opacity-40"
       >
         Lock 3+2+1 Split
       </button>

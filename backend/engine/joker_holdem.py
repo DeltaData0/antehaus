@@ -1,6 +1,6 @@
 from engine.deck import Card, Deck
 from engine.holdem import TexasHoldemMode
-from evaluators.joker_eval import evaluate_best_joker_holdem
+from evaluators.joker_eval import evaluate_best_joker_holdem_with_cards
 from rooms.models import RoomSettings
 
 
@@ -17,8 +17,8 @@ class JokerHoldemMode(TexasHoldemMode):
     def build_deck(self, settings: RoomSettings) -> Deck:
         return Deck(joker_count=settings.joker_count)
 
-    def _evaluate_player_hand(
+    def _evaluate_player_hand_with_cards(
         self, hole_cards: list[Card], community_cards: list[Card]
-    ) -> tuple[tuple[int, tuple[int, ...]], str]:
-        return evaluate_best_joker_holdem(hole_cards, community_cards)
+    ) -> tuple[tuple[int, tuple[int, ...]], str, list[Card]]:
+        return evaluate_best_joker_holdem_with_cards(hole_cards, community_cards)
 

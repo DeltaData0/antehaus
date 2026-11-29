@@ -22,7 +22,9 @@ export function SeatPod({
   isWinner,
   revealedCards,
 }: SeatPodProps) {
-  const mode = useGameStore((s) => s.room?.hand?.mode ?? s.room?.game_mode);
+  const hand = useGameStore((s) => s.room?.hand);
+  const roomMode = useGameStore((s) => s.room?.game_mode);
+  const mode = hand?.mode ?? roomMode;
   const initials = player.display_name
     .split(/\s+/)
     .map((w) => w[0])
@@ -35,19 +37,54 @@ export function SeatPod({
   const isWaitingNext = player.status === 'waiting_next_hand';
   const isAllIn = player.status === 'all_in';
 
-  const hasPartitionedSplit = Boolean(
+  const isSplitMode =
+    mode === 'pokerpatti' ||
+    mode === 'five55' ||
+    mode === 'seven77' ||
+    mode === 'nine99' ||
+    mode === 'three_two_one';
+  const isStagedReveal = hand?.phase === 'reveal' && Boolean(hand.current_reveal_stage);
+  const activeStage =
+    hand?.phase === 'reveal' || hand?.phase === 'showdown' ? hand.current_reveal_stage : null;
+  const stageIdx = hand?.reveal_stage_index ?? (activeStage?.stage_index ?? 0);
+  const stageWinners = new Set(activeStage?.winners ?? []);
+  const isStageWinner = Boolean(activeStage && stageWinners.has(player.player_id));
+  const highlightCodes = new Set(activeStage?.winning_card_codes ?? []);
+
+  let usedPillCards: Card[] = [];
+  let pokerCards: Card[] = [];
+  let unrevealedBacks = 0;
+
+  if (mode === 'three_two_one' && revealedCards?.split_hands && revealedCards.split_hands.length > 0) {
+    const groups = revealedCards.split_hands;
+    const activeGroupIdx = isStagedReveal ? stageIdx : groups.length - 1;
+    usedPillCards = groups.slice(0, activeGroupIdx).flat();
+    pokerCards = groups[activeGroupIdx] ?? [];
+    if (isStagedReveal && usedPillCards.length === 0) {
+      unrevealedBacks = Math.max(0, player.card_count - pokerCards.length);
+    }
+  } else if (
+    isSplitMode &&
     revealedCards &&
-      ((revealedCards.tp_hand && revealedCards.tp_hand.length > 0) ||
-        (revealedCards.he_hand && revealedCards.he_hand.length > 0))
-  );
-  const split321: Card[] = revealedCards?.split_hands ? revealedCards.split_hands.flat() : [];
-  const tpCards: Card[] = hasPartitionedSplit ? (revealedCards?.tp_hand ?? []) : [];
-  const pokerCards: Card[] = hasPartitionedSplit
-    ? (revealedCards?.he_hand ?? [])
-    : split321.length > 0
-      ? split321
-      : (revealedCards?.cards ?? []);
-  const hasAnyReveal = tpCards.length > 0 || pokerCards.length > 0;
+    ((revealedCards.tp_hand && revealedCards.tp_hand.length > 0) ||
+      (revealedCards.he_hand && revealedCards.he_hand.length > 0))
+  ) {
+    if (isStagedReveal && stageIdx === 0) {
+      // Stage 0 of multimodes: Hold'em cards shown above pillbox; future 3 cards stay hidden as backs
+      pokerCards = revealedCards.he_hand ?? [];
+      usedPillCards = [];
+      unrevealedBacks = Math.max(0, player.card_count - pokerCards.length);
+    } else {
+      // Stage 1 (or settled showdown): Hold'em used cards move inside pillbar; TP/Target sits above
+      usedPillCards = revealedCards.he_hand ?? [];
+      pokerCards = revealedCards.tp_hand ?? [];
+    }
+  } else {
+    pokerCards = revealedCards?.cards ?? [];
+  }
+
+  const hasAnyReveal = usedPillCards.length > 0 || pokerCards.length > 0;
+  const podHighlighted = isStagedReveal ? isStageWinner : isWinner;
 
   return (
     <motion.div
@@ -55,7 +92,7 @@ export function SeatPod({
       animate={{ scale: 1, opacity: isFolded || isSittingOut ? (hasAnyReveal ? 0.85 : 0.6) : 1 }}
       className="flex flex-col items-center"
     >
-      {/* Poker Hand displayed on the table above the pillbox (all game modes) */}
+      {/* Current Pot Hand displayed on the table above the pillbox */}
       {pokerCards.length > 0 && (
         <div
           className={`flex items-center -space-x-2.5 md:-space-x-2 mb-1.5 z-10 transition-opacity ${
@@ -72,7 +109,12 @@ export function SeatPod({
                 style={{ transform: `rotate(${angle}deg)` }}
                 className="origin-bottom flex-shrink-0"
               >
-                <PlayingCard card={c} size="sm" index={idx} />
+                <PlayingCard
+                  card={c}
+                  size="sm"
+                  index={idx}
+                  highlighted={isStageWinner && highlightCodes.has(c.code)}
+                />
               </div>
             );
           })}
@@ -81,11 +123,15 @@ export function SeatPod({
 
       <div
         className={`relative px-1.5 md:px-space-sm py-1 md:py-1.5 rounded-lg flex items-center gap-1 md:gap-space-sm min-w-[100px] md:min-w-[148px] ${
-          tpCards.length > 0 ? 'max-w-[175px] md:max-w-[235px]' : 'max-w-[135px] md:max-w-[185px]'
+          usedPillCards.length > 3
+            ? 'max-w-[205px] md:max-w-[265px]'
+            : usedPillCards.length > 0
+              ? 'max-w-[175px] md:max-w-[235px]'
+              : 'max-w-[135px] md:max-w-[185px]'
         } border transition-all ${
           isActiveTurn
             ? 'bg-surface-container border-primary/70 shadow-[0_12px_28px_rgba(0,0,0,0.85),0_0_16px_rgba(242,202,80,0.22)]'
-            : isWinner
+            : podHighlighted
               ? 'bg-surface-container border-secondary shadow-[0_0_20px_rgba(166,208,189,0.4)]'
               : isFolded
                 ? 'bg-surface-container-lowest border-outline-variant/20 shadow-md'
@@ -130,26 +176,18 @@ export function SeatPod({
           </span>
         </div>
 
-        {/* Front 3-card hand stays in the pillbox; otherwise status badges or face-down backs */}
-        {tpCards.length > 0 ? (
+        {/* Used cards sit inside the pillbox; otherwise status badges or face-down backs */}
+        {usedPillCards.length > 0 ? (
           <div
-            className="flex -space-x-1 md:-space-x-1.5 ml-auto flex-shrink-0"
-            title={
-              mode === 'five55'
-                ? '555 Target Hand'
-                : mode === 'seven77'
-                  ? '777 Target Hand'
-                  : mode === 'nine99'
-                    ? '999 Target Hand'
-                    : 'Teen Patti Hand'
-            }
+            className={`flex ${usedPillCards.length > 3 ? '-space-x-2.5 md:-space-x-2' : '-space-x-1 md:-space-x-1.5'} ml-auto flex-shrink-0`}
+            title="Used Cards"
           >
-            {tpCards.slice(0, 3).map((c) => (
+            {usedPillCards.slice(0, 5).map((c) => (
               <PlayingCard
                 key={c.code}
                 card={c}
                 size="sm"
-                className="flex-shrink-0 !w-5 !h-8 md:!w-6 md:!h-9 !p-0.5 [&_div]:!text-[8px] md:[&_div]:!text-[9px] [&_div:nth-child(2)]:!text-[10px] md:[&_div:nth-child(2)]:!text-xs"
+                className="flex-shrink-0 !w-5 !h-8 md:!w-6 md:!h-9"
               />
             ))}
           </div>
@@ -165,6 +203,8 @@ export function SeatPod({
           <div className="ml-auto bg-secondary-container/70 px-1.5 py-0.5 rounded text-[8px] font-label-fine uppercase text-secondary-fixed font-bold flex-shrink-0">
             NEXT
           </div>
+        ) : unrevealedBacks > 0 ? (
+          <CardBack count={unrevealedBacks} />
         ) : !hasAnyReveal && player.card_count > 0 ? (
           <CardBack count={Math.min(player.card_count, 6)} />
         ) : null}
@@ -175,7 +215,7 @@ export function SeatPod({
           </span>
         )}
 
-        {tpCards.length > 0 && (isFolded || isSittingOut) && (
+        {usedPillCards.length > 0 && (isFolded || isSittingOut) && (
           <span className="absolute -bottom-2 right-2 bg-surface-container-highest text-outline border border-outline-variant/40 font-label-fine text-[8px] px-1.5 py-0.5 rounded-full font-bold uppercase tracking-wider">
             {isFolded ? 'FOLD' : player.stack <= 0 ? 'BUST' : 'OUT'}
           </span>

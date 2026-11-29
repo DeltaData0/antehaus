@@ -1,6 +1,6 @@
 from engine.deck import Card
 from engine.holdem import TexasHoldemMode
-from evaluators.omaha_eval import evaluate_best_omaha
+from evaluators.omaha_eval import evaluate_exact_k_holdem_with_cards
 
 
 class OmahaMode(TexasHoldemMode):
@@ -13,8 +13,8 @@ class OmahaMode(TexasHoldemMode):
     tag = "2+3 Exact"
     description = "4 hole cards dealt, 5 community board cards. Showdown must use exactly 2 hole + 3 board cards."
 
-    def _evaluate_player_hand(
+    def _evaluate_player_hand_with_cards(
         self, hole_cards: list[Card], community_cards: list[Card]
-    ) -> tuple[tuple[int, tuple[int, ...]], str]:
-        return evaluate_best_omaha(hole_cards, community_cards)
+    ) -> tuple[tuple[int, tuple[int, ...]], str, list[Card]]:
+        return evaluate_exact_k_holdem_with_cards(hole_cards, community_cards, 2)
 

@@ -54,6 +54,7 @@ interface PlayingCardProps {
   index?: number;
   flipOnMount?: boolean;
   selected?: boolean;
+  highlighted?: boolean;
   badge?: string;
   onClick?: () => void;
   className?: string;
@@ -65,6 +66,7 @@ export function PlayingCard({
   index = 0,
   flipOnMount = false,
   selected = false,
+  highlighted = false,
   badge,
   onClick,
   className = '',
@@ -75,9 +77,9 @@ export function PlayingCard({
   // Exact 25:36 (500x720) aspect ratio prevents subpixel vertical centering blur
   const dims =
     size === 'sm'
-        ? 'w-8 md:w-11 aspect-[25/36]'
-        : size === 'lg'
-        ?'w-[54px] md:w-[70px] aspect-[25/36]'
+      ? 'w-8 md:w-11 aspect-[25/36]'
+      : size === 'lg'
+        ? 'w-[54px] md:w-[70px] aspect-[25/36]'
         : 'w-10 md:w-14 aspect-[25/36]';
 
   return (
@@ -85,14 +87,20 @@ export function PlayingCard({
       custom={index}
       variants={flipOnMount ? cardFlipVariants : cardDealVariants}
       initial="initial"
-      animate="animate"
+      animate={
+        highlighted
+          ? { opacity: 1, y: -6, scale: 1.05, rotate: 0, rotateY: 0 }
+          : 'animate'
+      }
       whileHover={onClick ? { y: -6 } : undefined}
       onClick={onClick}
       style={flipOnMount ? { perspective: 800 } : undefined}
-      className={`relative rounded-[5px] select-none flex items-center justify-center ${dims} ${
-        size === 'lg'
-          ? 'shadow-[0_10px_22px_rgba(0,0,0,0.75)]'
-          : 'shadow-[0_5px_12px_rgba(0,0,0,0.65)]'
+      className={`relative rounded-[5px] select-none flex items-center justify-center transition-all ${dims} ${
+        highlighted
+          ? 'ring-[3px] ring-primary shadow-[0_0_24px_rgba(242,202,80,0.95)] z-20'
+          : size === 'lg'
+            ? 'shadow-[0_10px_22px_rgba(0,0,0,0.75)]'
+            : 'shadow-[0_5px_12px_rgba(0,0,0,0.65)]'
       } ${selected ? 'ring-2 ring-primary -translate-y-2' : ''} ${
         onClick ? 'cursor-pointer' : ''
       } ${className}`}

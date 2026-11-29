@@ -40,6 +40,7 @@ class HandState:
     rabbit_revealed_cards: list[Card] = field(default_factory=list)
     rabbit_revealed_boards: list[list[Card]] = field(default_factory=list)
     dead_contributions: dict[str, int] = field(default_factory=dict)
+    reveal_stage_index: int = 0
 
 _sys_rand = secrets.SystemRandom()
 
@@ -56,6 +57,7 @@ class GameOrchestrator:
         emit_to_player: EmitPlayerFn,
         runout_delay_s: float = 0.45,
         announce_delay_ms: Optional[int] = None,
+        reveal_delay_ms: Optional[int] = None,
     ) -> None:
         self.room_manager = room_manager
         self.emit_to_player = emit_to_player
@@ -64,6 +66,11 @@ class GameOrchestrator:
             (3000 if runout_delay_s > 0 else 0)
             if announce_delay_ms is None
             else max(0, int(announce_delay_ms))
+        )
+        self.reveal_delay_ms = (
+            (5000 if runout_delay_s > 0 else 0)
+            if reveal_delay_ms is None
+            else max(0, int(reveal_delay_ms))
         )
 
     def _next_seq(self, room: Room) -> int:
@@ -105,16 +112,34 @@ class GameOrchestrator:
 
     def project_room_state(self, room: Room, viewer_id: str) -> dict[str, Any]:
         hand: Optional[HandState] = room.hand_state
-        is_showdown = hand is not None and hand.phase == "showdown" and hand.showdown_result is not None
-        revealed_pids = set(hand.showdown_result.get("revealed_hands", {}).keys()) if is_showdown else set()
+        is_reveal_or_showdown = (
+            hand is not None
+            and hand.phase in ("reveal", "showdown")
+            and hand.showdown_result is not None
+        )
+        is_staged_reveal = (
+            hand is not None and hand.phase == "reveal" and hand.showdown_result is not None
+        )
+        revealed_pids = (
+            set(hand.showdown_result.get("revealed_hands", {}).keys())
+            if is_reveal_or_showdown
+            else set()
+        )
+        stage_idx = hand.reveal_stage_index if is_staged_reveal and hand else 0
 
-        seated_list = [
-            p.to_public_dict(
+        seated_list = []
+        for p in room.seated_players():
+            p_dict = p.to_public_dict(
                 reveal_cards=(p.player_id in revealed_pids),
                 is_self=(p.player_id == viewer_id),
             )
-            for p in room.seated_players()
-        ]
+            if is_staged_reveal and hand and p.player_id != viewer_id and p.player_id in revealed_pids:
+                p_dict.pop("hole_cards", None)
+                if hand.mode_name in ("pokerpatti", "five55", "seven77", "nine99") and stage_idx < 1:
+                    p_dict.pop("tp_hand", None)
+                elif hand.mode_name == "three_two_one" and "split_hands" in p_dict:
+                    p_dict["split_hands"] = p_dict["split_hands"][: stage_idx + 1]
+            seated_list.append(p_dict)
 
         viewer = room.players.get(viewer_id)
         hero_hint = self._hero_hint(viewer, hand) if viewer else None
@@ -131,6 +156,40 @@ class GameOrchestrator:
             if active_pid and active_pid == viewer_id and viewer is not None and hand.betting is not None:
                 turn_info = get_valid_actions(viewer, hand.betting)
 
+            projected_showdown = hand.showdown_result
+            current_stage = None
+            if is_staged_reveal and hand.showdown_result is not None:
+                stages = hand.showdown_result.get("reveal_stages") or []
+                if 0 <= stage_idx < len(stages):
+                    current_stage = stages[stage_idx]
+                filtered_rev = {}
+                for pid, r_entry in hand.showdown_result.get("revealed_hands", {}).items():
+                    if pid == viewer_id:
+                        filtered_rev[pid] = r_entry
+                    else:
+                        masked: dict[str, Any] = {}
+                        if "he_hand" in r_entry:
+                            masked["he_hand"] = r_entry["he_hand"]
+                            masked["he_desc"] = r_entry.get("he_desc")
+                        if stage_idx >= 1 and "tp_hand" in r_entry:
+                            masked["tp_hand"] = r_entry["tp_hand"]
+                            masked["tp_desc"] = r_entry.get("tp_desc")
+                        if "split_hands" in r_entry:
+                            masked["split_hands"] = r_entry["split_hands"][: stage_idx + 1]
+                        filtered_rev[pid] = masked
+                projected_showdown = {
+                    "mode": hand.showdown_result.get("mode"),
+                    "pot_results": [],
+                    "total_payouts": {},
+                    "winners": [],
+                    "revealed_hands": filtered_rev,
+                    "reveal_stages": stages[: stage_idx + 1],
+                }
+            elif hand.showdown_result is not None:
+                stages = hand.showdown_result.get("reveal_stages") or []
+                if stages:
+                    current_stage = stages[-1]
+
             hand_proj = {
                 "hand_number": hand.hand_number,
                 "mode": hand.mode_name,
@@ -142,7 +201,9 @@ class GameOrchestrator:
                 "active_player_id": active_pid,
                 "turn_info": turn_info,
                 "hero_hint": hero_hint,
-                "showdown_result": hand.showdown_result,
+                "showdown_result": projected_showdown,
+                "reveal_stage_index": stage_idx if is_staged_reveal else None,
+                "current_reveal_stage": current_stage,
                 "rabbit_vote": hand.rabbit_vote.summary() if hand.rabbit_vote else None,
                 "rabbit_revealed_cards": [c.to_dict() for c in hand.rabbit_revealed_cards],
                 "rabbit_revealed_boards": [[c.to_dict() for c in b] for b in hand.rabbit_revealed_boards],
@@ -927,7 +988,6 @@ class GameOrchestrator:
         assert hand is not None
         room.timer_controller.cancel()
         hand.betting = None
-        hand.phase = "showdown"
 
         participants = self._hand_participants(room)
         contribs, folded = self._hand_contribs_and_folded(participants, hand)
@@ -952,6 +1012,63 @@ class GameOrchestrator:
                 room.settings.max_players,
             )
         hand.showdown_result = result
+        stages = result.get("reveal_stages") or []
+
+        if self.reveal_delay_ms > 0 and len(stages) > 1:
+            hand.phase = "reveal"
+            hand.reveal_stage_index = 0
+            await self._start_reveal_stage(room, stages[0])
+            return
+
+        await self._conclude_showdown(room)
+
+    async def _start_reveal_stage(self, room: Room, stage: dict[str, Any]) -> None:
+        duration_ms = self.reveal_delay_ms
+        winners = [
+            room.players[pid].display_name
+            for pid in stage.get("winners", [])
+            if pid in room.players
+        ]
+        room.add_log(
+            f"{stage.get('title', 'Pot')}: {', '.join(winners)} ({stage.get('winning_desc', '')})."
+        )
+        room.timer_controller.start_timer(
+            TimerKind.REVEAL,
+            duration_ms,
+            self._on_reveal_stage_timeout,
+            room.room_id,
+        )
+        await self.broadcast_event(
+            room,
+            "hand:reveal_stage",
+            {
+                "stage_index": stage.get("stage_index", 0),
+                "title": stage.get("title"),
+                "timer_ms": duration_ms,
+            },
+        )
+        await self.broadcast_room_state(room)
+
+    async def _on_reveal_stage_timeout(self, room_id: str) -> None:
+        room = self.room_manager.get_room(room_id)
+        if not room or room.status != RoomStatus.PLAYING or not room.hand_state:
+            return
+        hand = room.hand_state
+        if hand.phase != "reveal" or not hand.showdown_result:
+            return
+        stages = hand.showdown_result.get("reveal_stages") or []
+        hand.reveal_stage_index += 1
+        if hand.reveal_stage_index < len(stages):
+            await self._start_reveal_stage(room, stages[hand.reveal_stage_index])
+            return
+        await self._conclude_showdown(room)
+
+    async def _conclude_showdown(self, room: Room) -> None:
+        hand = room.hand_state
+        assert hand is not None and hand.showdown_result is not None
+        room.timer_controller.cancel()
+        hand.phase = "showdown"
+        result = hand.showdown_result
         room.last_winner_ids = list(result.get("winners", []))
 
         for pid, payout in result["total_payouts"].items():

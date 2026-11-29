@@ -1,13 +1,39 @@
 import { useGameStore } from '../../store/useGameStore';
+import { useTimer } from '../../hooks/useTimer';
 
 export function ShowdownBanner() {
   const room = useGameStore((s) => s.room);
-  const showdown = room?.hand?.showdown_result;
+  const { secondsLeft } = useTimer();
+  const hand = room?.hand;
+  const showdown = hand?.showdown_result;
 
-  if (!room || !showdown || room.status === 'playing') return null;
+  if (!room || !hand || !showdown) return null;
   if (room.status === 'rabbit_vote') return null;
+  if (room.status === 'playing' && hand.phase !== 'reveal') return null;
 
   const byId = new Map(room.players.map((p) => [p.player_id, p]));
+  const activeStage = hand.phase === 'reveal' ? hand.current_reveal_stage : null;
+
+  if (hand.phase === 'reveal' && activeStage) {
+    const totalStages = showdown.reveal_stages?.length ?? 1;
+    const totalStagePot = Object.values(activeStage.payouts).reduce((a, b) => a + b, 0);
+    return (
+      <div className="relative z-20 mb-2 bg-surface-container-lowest/95 backdrop-blur-md border border-primary/60 rounded-2xl md:rounded-full px-3.5 md:px-5 py-1.5 shadow-[0_8px_28px_rgba(0,0,0,0.85)] max-w-[92%] md:max-w-[88%]">
+        <div className="flex flex-wrap items-center justify-center gap-2.5 text-[11px]">
+          <span className="font-label-fine text-[9px] uppercase tracking-wider px-2 py-0.5 rounded-full bg-primary/20 text-primary font-bold">
+            Reveal {activeStage.stage_index + 1}/{totalStages} • {secondsLeft}s
+          </span>
+          <span className="font-label-fine text-[10px] uppercase tracking-wider text-secondary font-bold">
+            {activeStage.title} (${totalStagePot.toLocaleString()}):
+          </span>
+          <span className="text-primary font-label-action font-bold">
+            {activeStage.winners.map((id) => byId.get(id)?.display_name ?? id).join(', ')} (
+            {activeStage.winning_desc})
+          </span>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="relative z-20 mb-2 bg-surface-container-lowest/90 backdrop-blur-md border border-primary/40 rounded-2xl md:rounded-full px-3 md:px-4 py-1 shadow-xl max-w-[90%] md:max-w-[85%]">

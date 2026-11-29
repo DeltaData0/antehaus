@@ -64,32 +64,42 @@ def evaluate_5card(cards: list[Card]) -> tuple[tuple[int, tuple[int, ...]], str]
     return (0, tuple(ranks)), f"{RANK_NAMES[ranks[0]]} High"
 
 
-def evaluate_best_holdem(
+def evaluate_best_holdem_with_cards(
     hole_cards: list[Card], community_cards: list[Card]
-) -> tuple[tuple[int, tuple[int, ...]], str]:
-    """Return best 5-card Texas Hold'em score and label from hole + community cards."""
+) -> tuple[tuple[int, tuple[int, ...]], str, list[Card]]:
+    """Return (score, description, exact_5_cards) for the best Texas Hold'em hand."""
     all_cards = [*hole_cards, *community_cards]
     if len(all_cards) < 5:
-        # Partial hand preview (e.g., pre-flop)
         ranks = sorted((c.rank for c in all_cards), reverse=True)
         counts = Counter(ranks)
         groups = sorted(counts.items(), key=lambda kv: (kv[1], kv[0]), reverse=True)
         if groups and groups[0][1] == 2:
-            return (1, tuple(r for r, _ in groups)), f"Pocket {PLURAL_RANK_LABELS[groups[0][0]]}"
+            return (1, tuple(r for r, _ in groups)), f"Pocket {PLURAL_RANK_LABELS[groups[0][0]]}", list(all_cards)
         if groups and groups[0][1] == 3:
-            return (3, tuple(r for r, _ in groups)), f"Trips {PLURAL_RANK_LABELS[groups[0][0]]}"
+            return (3, tuple(r for r, _ in groups)), f"Trips {PLURAL_RANK_LABELS[groups[0][0]]}", list(all_cards)
         if ranks:
-            return (0, tuple(ranks)), f"{RANK_NAMES[ranks[0]]} High"
-        return (0, ()), "No Cards"
+            return (0, tuple(ranks)), f"{RANK_NAMES[ranks[0]]} High", list(all_cards)
+        return (0, ()), "No Cards", []
 
     best_score: tuple[int, tuple[int, ...]] | None = None
     best_label = ""
+    best_cards: list[Card] = []
     for combo in combinations(all_cards, 5):
-        score, label = evaluate_5card(list(combo))
+        combo_list = list(combo)
+        score, label = evaluate_5card(combo_list)
         if best_score is None or score > best_score:
             best_score = score
             best_label = label
+            best_cards = combo_list
 
     assert best_score is not None
-    return best_score, best_label
+    return best_score, best_label, best_cards
+
+
+def evaluate_best_holdem(
+    hole_cards: list[Card], community_cards: list[Card]
+) -> tuple[tuple[int, tuple[int, ...]], str]:
+    """Return best 5-card Texas Hold'em score and label from hole + community cards."""
+    score, label, _ = evaluate_best_holdem_with_cards(hole_cards, community_cards)
+    return score, label
 
