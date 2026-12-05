@@ -8,13 +8,18 @@ import { BlackjackHitTray } from '../modes/BlackjackHitTray';
 import { PartitionTray } from '../modes/PartitionTray';
 import { Partition321Tray } from '../modes/Partition321Tray';
 import { TimerRing } from '../seats/TimerRing';
+import { DealerButton } from '../shared/DealerButton';
+import { useTimer } from '../../hooks/useTimer';
 
 export function HeroZone() {
   const room = useGameStore((s) => s.room);
   const session = useGameStore((s) => s.session);
   const myCards = useGameStore((s) => s.myCards);
   const setRebuyModalOpen = useGameStore((s) => s.setRebuyModalOpen);
+  const setLedgerModalOpen = useGameStore((s) => s.setLedgerModalOpen);
+  const seatBadges = useGameStore((s) => s.seatBadges);
   const { showCards, toggleSitOut } = useActions();
+  const { secondsLeft, isPaused } = useTimer();
 
   if (!room || !session) return null;
 
@@ -25,6 +30,8 @@ export function HeroZone() {
   const phase = hand?.phase;
   const inHand = me.status === 'seated' || me.status === 'all_in';
   const isMyTurn = hand?.active_player_id === me.player_id;
+  const isUrgentTurn = isMyTurn && !isPaused && secondsLeft > 0 && secondsLeft <= 5;
+  const heroActionBadge = seatBadges[me.player_id];
   const isDealer = room.dealer_seat === me.seat_index;
 
   const is321 = hand?.mode === 'three_two_one';
@@ -116,9 +123,20 @@ export function HeroZone() {
             : '-bottom-14 md:-bottom-11'
       } left-1/2 -translate-x-1/2 flex flex-col items-center z-40`}
     >
+      {/* Active Turn Warm Overhead Radial Spotlight */}
+      {isMyTurn && (
+        <div
+          className="absolute -inset-8 rounded-full pointer-events-none z-0 transition-opacity duration-300"
+          style={{
+            background:
+              'radial-gradient(circle, rgba(242,202,80,0.24) 0%, rgba(242,202,80,0.07) 45%, transparent 72%)',
+          }}
+        />
+      )}
+
       {/* Hero Bet Pill & Dealer Puck above cards */}
       {(me.current_bet > 0 || isDealer) && !isPickingTray && (
-        <div className="flex items-center gap-1.5 mb-1">
+        <div className="relative z-10 flex items-center gap-1.5 mb-1">
           {me.current_bet > 0 && (
             <div className="bg-surface-container-lowest/90 px-2.5 py-0.5 rounded-full flex items-center gap-1.5 shadow-md border border-outline-variant/30">
               <span className="w-2 h-2 rounded-full bg-primary" />
@@ -127,11 +145,7 @@ export function HeroZone() {
               </span>
             </div>
           )}
-          {isDealer && (
-            <div className="w-5 h-5 rounded-full bg-primary text-on-primary font-bold font-label-fine text-[10px] flex items-center justify-center shadow-lg">
-              D
-            </div>
-          )}
+          {isDealer && <DealerButton />}
         </div>
       )}
 
@@ -203,11 +217,42 @@ export function HeroZone() {
         </>
       )}
 
-      {/* Hero Player Profile HUD Badge */}
+      {/* Hero Player Profile HUD Badge (click to open Session Ledger) */}
       <div
-        className={`bg-surface-container-high/95 backdrop-blur-md px-2 md:px-space-md py-1 md:py-1.5 rounded-xl flex items-center gap-2 md:gap-space-md shadow-[0_10px_30px_rgba(0,0,0,0.9)] min-w-[180px] md:min-w-[220px] border ${isMyTurn ? 'border-primary shadow-[0_0_20px_rgba(242,202,80,0.25)]' : 'border-outline-variant/30'
-          }`}
+        role="button"
+        tabIndex={0}
+        title="Click to view Session Ledger (Buy-in, Stack & Net P&L)"
+        onClick={() => setLedgerModalOpen(true)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            setLedgerModalOpen(true);
+          }
+        }}
+        data-seat-anchor={me.player_id}
+        className={`relative z-10 cursor-pointer bg-surface-container-high/95 hover:bg-surface-bright/95 backdrop-blur-md px-2 md:px-space-md py-1 md:py-1.5 rounded-xl flex items-center gap-2 md:gap-space-md shadow-[0_10px_30px_rgba(0,0,0,0.9)] min-w-[180px] md:min-w-[220px] border transition-all ${
+          isUrgentTurn
+            ? 'border-error animate-pulse shadow-[0_0_24px_rgba(255,180,171,0.5)]'
+            : isMyTurn
+              ? 'border-primary shadow-[0_0_20px_rgba(242,202,80,0.25)]'
+              : 'border-outline-variant/30 hover:border-primary/50'
+        }`}
       >
+        {heroActionBadge && !isMyTurn && (
+          <span
+            className={`absolute -top-2.5 right-2 px-1.5 py-0.5 rounded-full font-label-fine text-[8px] font-bold uppercase tracking-wider shadow border ${
+              heroActionBadge.tone === 'gold'
+                ? 'bg-primary text-on-primary border-primary-fixed/70'
+                : heroActionBadge.tone === 'emerald'
+                  ? 'bg-secondary text-on-secondary border-secondary-fixed/60'
+                  : heroActionBadge.tone === 'error'
+                    ? 'bg-error-container text-on-error-container border-error/60'
+                    : 'bg-surface-container-highest text-on-surface-variant border-outline-variant/50'
+            }`}
+          >
+            {heroActionBadge.label}
+          </span>
+        )}
         <div className="relative">
           {isMyTurn ? (
             <TimerRing initials={initials} isTurnActive />
@@ -271,7 +316,10 @@ export function HeroZone() {
         {isBusted && me.pending_rebuy_request === null && (
           <button
             type="button"
-            onClick={() => setRebuyModalOpen(true)}
+            onClick={(e) => {
+              e.stopPropagation();
+              setRebuyModalOpen(true);
+            }}
             className={`${heroUsedCards.length > 0 ? 'ml-1' : 'ml-auto'
               } px-2.5 py-1 rounded bg-primary-container hover:bg-primary text-on-primary font-label-action text-[10px] uppercase font-bold tracking-wider transition-colors flex-shrink-0`}
           >
@@ -292,7 +340,10 @@ export function HeroZone() {
           <button
             type="button"
             title={me.wants_sit_out ? 'Sit back in next hand' : 'Sit out next hand'}
-            onClick={() => toggleSitOut(!me.wants_sit_out)}
+            onClick={(e) => {
+              e.stopPropagation();
+              toggleSitOut(!me.wants_sit_out);
+            }}
             className={`${heroUsedCards.length > 0 || isBusted || me.pending_rebuy_request !== null
                 ? 'ml-1'
                 : 'ml-auto'

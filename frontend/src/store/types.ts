@@ -42,6 +42,8 @@ export type GameModeName =
   | 'joker_holdem'
   | 'blackjack_mayhem';
 
+export type FeltTheme = 'emerald' | 'obsidian' | 'burgundy';
+
 export type ModeSelectionPolicy = 'host' | 'random' | 'dealer' | 'winner' | 'polling';
 
 export interface ModeMeta {
@@ -106,6 +108,7 @@ export interface PlayerProjection {
   display_name: string;
   seat_index: number | null;
   stack: number;
+  total_buy_in?: number;
   pending_stack_delta: number;
   status: PlayerStatus;
   card_count: number;

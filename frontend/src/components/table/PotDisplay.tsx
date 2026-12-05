@@ -12,6 +12,7 @@ export function PotDisplay({ potTotal, sidePots, compact = false }: PotDisplayPr
     <div className={`flex ${compact ? 'flex-row flex-wrap justify-center' : 'flex-col'} items-center gap-1`}>
       <motion.div
         key={potTotal}
+        data-pot-anchor="center"
         initial={{ scale: 0.94 }}
         animate={{ scale: 1 }}
         className={`flex items-center gap-space-xs bg-surface-container-lowest/90 ${

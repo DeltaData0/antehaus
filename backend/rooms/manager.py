@@ -34,6 +34,7 @@ class RoomManager:
             display_name=host_display_name.strip()[:24] or "Host",
             seat_index=0,
             stack=clean_stack,
+            total_buy_in=clean_stack,
             status=PlayerStatus.SEATED,
             is_host=True,
             connected=True,
@@ -125,6 +126,7 @@ class RoomManager:
         buy_in = max(1, int(buy_in_amount))
         player.seat_index = seat
         player.stack = buy_in
+        player.total_buy_in = buy_in
         player.pending_stack_delta = 0
 
         staged = room.is_mid_hand()
@@ -174,6 +176,7 @@ class RoomManager:
 
         topup = max(1, int(amount))
         player.pending_rebuy_request = None
+        player.total_buy_in += topup
         staged = room.is_mid_hand()
         if staged:
             player.pending_stack_delta += topup
@@ -211,6 +214,7 @@ class RoomManager:
             return False, "Seated player not found", None, False
 
         delta_int = int(delta)
+        player.total_buy_in = max(0, player.total_buy_in + delta_int)
         staged = room.is_mid_hand()
         if staged:
             player.pending_stack_delta += delta_int
@@ -249,6 +253,7 @@ class RoomManager:
             else:
                 old_stack = player.stack
                 player.stack = clean_target
+                player.total_buy_in = max(0, player.total_buy_in + (clean_target - old_stack))
                 if player.stack <= 0:
                     player.status = PlayerStatus.SITTING_OUT
                 elif player.status == PlayerStatus.SITTING_OUT and not player.wants_sit_out:
@@ -295,6 +300,7 @@ class RoomManager:
         else:
             old_stack = player.stack
             player.stack = proposed
+            player.total_buy_in = max(0, player.total_buy_in + (proposed - old_stack))
             if player.stack <= 0:
                 player.status = PlayerStatus.SITTING_OUT
             elif player.status == PlayerStatus.SITTING_OUT and not player.wants_sit_out:
@@ -364,7 +370,9 @@ class RoomManager:
 
         for player in room.seated_players():
             if player.pending_target_stack is not None:
+                old_stack = player.stack
                 player.stack = max(0, player.pending_target_stack)
+                player.total_buy_in = max(0, player.total_buy_in + (player.stack - old_stack))
                 player.pending_target_stack = None
 
             if player.pending_stack_delta != 0:

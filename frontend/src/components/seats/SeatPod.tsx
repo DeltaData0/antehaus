@@ -3,6 +3,7 @@ import { Card, PlayerProjection, ShowdownPayload } from '../../store/types';
 import { useGameStore } from '../../store/useGameStore';
 import { CardBack, PlayingCard } from '../table/PlayingCard';
 import { TimerRing } from './TimerRing';
+import { DealerButton } from '../shared/DealerButton';
 import { chipMoveVariants } from '../../animations/presets';
 
 type RevealedHand = ShowdownPayload['revealed_hands'][string];
@@ -53,6 +54,7 @@ export function SeatPod({
   const stageWinners = new Set(activeStage?.winners ?? []);
   const isStageWinner = Boolean(activeStage && stageWinners.has(player.player_id));
   const highlightCodes = new Set(activeStage?.winning_card_codes ?? []);
+  const actionBadge = useGameStore((s) => s.seatBadges[player.player_id]);
 
   let usedPillCards: Card[] = [];
   let pokerCards: Card[] = [];
@@ -93,8 +95,18 @@ export function SeatPod({
     <motion.div
       initial={{ scale: 0.85, opacity: 0 }}
       animate={{ scale: 1, opacity: isFolded || isSittingOut ? (hasAnyReveal ? 0.85 : 0.6) : 1 }}
-      className="flex flex-col items-center"
+      className="relative flex flex-col items-center"
     >
+      {/* Active Turn Warm Overhead Radial Spotlight */}
+      {isActiveTurn && (
+        <div
+          className="absolute -inset-6 rounded-full pointer-events-none z-0 transition-opacity duration-300"
+          style={{
+            background:
+              'radial-gradient(circle, rgba(242,202,80,0.26) 0%, rgba(242,202,80,0.08) 45%, transparent 72%)',
+          }}
+        />
+      )}
       {/* Current Pot Hand displayed on the table above the pillbox */}
       {pokerCards.length > 0 && (
         <div
@@ -125,6 +137,7 @@ export function SeatPod({
       )}
 
       <div
+        data-seat-anchor={player.player_id}
         className={`relative px-1.5 md:px-space-sm py-1 md:py-1.5 rounded-lg flex items-center gap-1 md:gap-space-sm min-w-[100px] md:min-w-[148px] ${
           usedPillCards.length > 3
             ? 'max-w-[205px] md:max-w-[265px]'
@@ -212,7 +225,26 @@ export function SeatPod({
           <CardBack count={Math.min(player.card_count, 6)} />
         ) : null}
 
-        {isAllIn && (
+        {actionBadge && (
+          <motion.span
+            key={actionBadge.label}
+            initial={{ scale: 0.75, opacity: 0, y: 4 }}
+            animate={{ scale: 1, opacity: 1, y: 0 }}
+            className={`absolute -top-2.5 right-1.5 z-20 px-1.5 py-0.5 rounded-full font-label-fine text-[8px] font-bold uppercase tracking-wider shadow-md border ${
+              actionBadge.tone === 'gold'
+                ? 'bg-primary text-on-primary border-primary-fixed/70'
+                : actionBadge.tone === 'emerald'
+                  ? 'bg-secondary text-on-secondary border-secondary-fixed/60'
+                  : actionBadge.tone === 'error'
+                    ? 'bg-error-container text-on-error-container border-error/60'
+                    : 'bg-surface-container-highest text-on-surface-variant border-outline-variant/50'
+            }`}
+          >
+            {actionBadge.label}
+          </motion.span>
+        )}
+
+        {isAllIn && !actionBadge && (
           <span className="absolute -top-2 left-2 bg-error-container text-on-error-container border border-error/50 font-label-fine text-[8px] px-1.5 py-0.5 rounded-full font-bold uppercase tracking-wider">
             All-In
           </span>
@@ -256,11 +288,7 @@ export function SeatPod({
             </div>
           )}
 
-          {isDealer && (
-            <div className="w-5 h-5 rounded-full bg-primary text-on-primary font-bold font-label-fine text-[10px] flex items-center justify-center shadow-lg">
-              D
-            </div>
-          )}
+          {isDealer && <DealerButton />}
         </motion.div>
       )}
     </motion.div>

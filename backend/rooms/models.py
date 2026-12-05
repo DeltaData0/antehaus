@@ -111,6 +111,7 @@ class Player:
     display_name: str
     seat_index: Optional[int] = None
     stack: int = 0
+    total_buy_in: int = 0
     pending_stack_delta: int = 0
     status: PlayerStatus = PlayerStatus.PENDING
     hole_cards: list[Card] = field(default_factory=list)
@@ -148,6 +149,7 @@ class Player:
             "display_name": self.display_name,
             "seat_index": self.seat_index,
             "stack": self.stack,
+            "total_buy_in": self.total_buy_in,
             "pending_stack_delta": self.pending_stack_delta,
             "status": self.status.value,
             "card_count": len(self.hole_cards),

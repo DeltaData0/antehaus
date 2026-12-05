@@ -8,9 +8,16 @@ interface OvalTableProps {
   children?: ReactNode; // SeatLayout + felt overlays
 }
 
+const FELT_GRADIENTS: Record<'emerald' | 'obsidian' | 'burgundy', string> = {
+  emerald: 'from-[#163f31] via-[#103427] to-[#0c281e]',
+  obsidian: 'from-[#232732] via-[#171a22] to-[#0e1016]',
+  burgundy: 'from-[#4d1a24] via-[#341018] to-[#20080d]',
+};
+
 export function OvalTable({ children }: OvalTableProps) {
   const hand = useGameStore((s) => s.room?.hand);
   const roomMode = useGameStore((s) => s.room?.game_mode);
+  const feltTheme = useGameStore((s) => s.feltTheme);
   const mode = hand?.mode ?? roomMode;
   const isThreeBoards = mode === 'three_two_one' || (hand?.community_boards?.length ?? 0) >= 3;
   const isPickingPhase =
@@ -27,15 +34,18 @@ export function OvalTable({ children }: OvalTableProps) {
       : 'justify-center pb-10 md:pb-16';
 
   return (
-    <div className="relative w-full max-w-[340px] md:max-w-[1140px] h-full min-h-[420px] md:min-h-[280px] max-h-[520px] rounded-[60px] md:rounded-[240px] aspect-[3/4] md:aspect-auto bg-surface-container-high p-[10px] md:p-[18px] shadow-[0_25px_60px_rgba(0,0,0,0.85)] flex items-center justify-center transition-all">
+    <div className="relative w-full max-w-[340px] md:max-w-[1140px] h-full min-h-[320px] md:min-h-[280px] max-h-[390px] md:max-h-[520px] rounded-[60px] md:rounded-[240px] aspect-[3/4] md:aspect-auto bg-surface-container-high p-[10px] md:p-[18px] shadow-[0_25px_60px_rgba(0,0,0,0.85)] flex items-center justify-center transition-all">
       {/* Dark Charcoal Padded Armrest Rail */}
       <div className="w-full h-full rounded-[50px] md:rounded-[222px] bg-surface-container-low p-[8px] md:p-[12px] flex items-center justify-center relative shadow-[inset_0_2px_8px_rgba(0,0,0,0.9)]">
         {/* Gold Hairline Rail Inlay Track */}
         <div className="w-full h-full rounded-[42px] md:rounded-[210px] bg-secondary-container/20 p-[6px] md:p-[10px] flex items-center justify-center relative border border-primary/15">
-          {/* MATTE DEEP EMERALD FELT SURFACE */}
+          {/* FELT SURFACE WITH OVERHEAD RADIAL SPOTLIGHT */}
           <div
-            className={`w-full h-full rounded-[36px] md:rounded-[200px] bg-gradient-to-b from-[#163f31] via-[#103427] to-[#0c281e] relative overflow-hidden flex flex-col items-center ${feltAlignClass} shadow-[inset_0_12px_36px_rgba(0,0,0,0.75)]`}
+            className={`w-full h-full rounded-[36px] md:rounded-[200px] bg-gradient-to-b ${FELT_GRADIENTS[feltTheme]} relative overflow-hidden flex flex-col items-center ${feltAlignClass} shadow-[inset_0_12px_36px_rgba(0,0,0,0.75)] transition-colors duration-300`}
           >
+            {/* Warm Overhead Community Board Spotlight */}
+            <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_50%_42%,_rgba(242,202,80,0.16)_0%,_rgba(242,202,80,0.04)_42%,_transparent_72%)] pointer-events-none" />
+
             {/* Felt Texture Dot Grid */}
             <div className="absolute inset-0 opacity-[0.035] bg-[radial-gradient(#fff_1px,transparent_1px)] [background-size:16px_16px] pointer-events-none" />
 

@@ -933,6 +933,11 @@ class GameOrchestrator:
                 )
             else:
                 room.add_log(f"{player.display_name} stood ({len(player.hole_cards)} cards).")
+                await self.broadcast_event(
+                    room,
+                    "hand:blackjack_status",
+                    {"player_id": player.player_id, "action": "stand"},
+                )
             if hand.blackjack_queue and hand.blackjack_queue[0] == player_id:
                 hand.blackjack_queue.pop(0)
             await self._advance_blackjack_turn(room, mode)
@@ -1009,6 +1014,11 @@ class GameOrchestrator:
             return True, ""
 
         room.add_log(f"{player.display_name} hit ({len(player.hole_cards)} cards).")
+        await self.broadcast_event(
+            room,
+            "hand:blackjack_status",
+            {"player_id": player.player_id, "action": "hit"},
+        )
         await self._advance_blackjack_turn(room, mode)
         return True, ""
 

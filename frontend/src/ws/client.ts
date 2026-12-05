@@ -176,6 +176,8 @@ class AntehausWSClient {
 
       case 'hand:start': {
         this.soundHooks.onDeal?.();
+        store.clearSeatBadges(false);
+        store.setPreAction('none');
         store.setMyCards((p.your_cards as Card[]) ?? []);
         store.setMyRabbitVote(null);
         store.applyRoomState(p.room_state as RoomProjection);
@@ -184,12 +186,30 @@ class AntehausWSClient {
 
       case 'hand:deal_community': {
         this.soundHooks.onDeal?.();
+        store.clearSeatBadges(true);
         break;
       }
 
       case 'hand:action': {
-        if (Number(p.amount) > 0) {
+        const pid = p.player_id ? String(p.player_id) : '';
+        const act = String(p.action ?? '');
+        const amt = Number(p.amount ?? 0);
+        const totalBet = Number(p.player_bet ?? 0);
+        if (amt > 0) {
           this.soundHooks.onChip?.();
+        }
+        if (pid) {
+          if (act === 'fold') {
+            store.setSeatBadge(pid, { label: 'FOLD', tone: 'neutral', sticky: true });
+          } else if (act === 'check') {
+            store.setSeatBadge(pid, { label: 'CHECK', tone: 'emerald' });
+          } else if (act === 'call') {
+            store.setSeatBadge(pid, { label: `CALL $${amt.toLocaleString()}`, tone: 'emerald' });
+          } else if (act === 'raise') {
+            store.setSeatBadge(pid, { label: `RAISE $${totalBet.toLocaleString()}`, tone: 'gold' });
+          } else if (act === 'all_in') {
+            store.setSeatBadge(pid, { label: 'ALL-IN', tone: 'error', sticky: true });
+          }
         }
         break;
       }
@@ -221,15 +241,35 @@ class AntehausWSClient {
         break;
       }
 
+      case 'hand:blackjack_status': {
+        const pid = p.player_id ? String(p.player_id) : '';
+        const act = String(p.action ?? '');
+        if (pid) {
+          store.setSeatBadge(pid, {
+            label: act === 'hit' ? 'HIT' : 'STAND',
+            tone: act === 'hit' ? 'gold' : 'emerald',
+          });
+        }
+        break;
+      }
+
       case 'hand:blackjack_21': {
+        const pid = p.player_id ? String(p.player_id) : '';
         const name = String(p.display_name ?? 'Player');
         const bounty = Number(p.bounty_total ?? 0);
+        if (pid) {
+          store.setSeatBadge(pid, { label: '21!', tone: 'gold', sticky: true });
+        }
         store.pushToast(`${name} scored 21! Won $${bounty.toLocaleString()} BB bounty`, 'gold');
         break;
       }
 
       case 'hand:blackjack_busted': {
+        const pid = p.player_id ? String(p.player_id) : '';
         const name = String(p.display_name ?? 'Player');
+        if (pid) {
+          store.setSeatBadge(pid, { label: 'BUSTED', tone: 'error', sticky: true });
+        }
         store.pushToast(`${name} busted (${Number(p.total ?? 22)}) and folded`, 'info');
         break;
       }
