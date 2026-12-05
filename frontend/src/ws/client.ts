@@ -205,7 +205,32 @@ class AntehausWSClient {
 
       case 'hand:phase': {
         const phase = String(p.phase) as TimerKind;
-        store.setTimerSnapshot(phase, Number(p.timer_ms), Number(p.timer_ms), null, false);
+        const targetId = p.player_id ? String(p.player_id) : null;
+        if (targetId && targetId === store.session?.playerId) {
+          this.soundHooks.onTurn?.();
+        }
+        store.setTimerSnapshot(phase, Number(p.timer_ms), Number(p.timer_ms), targetId, false);
+        break;
+      }
+
+      case 'hand:blackjack_hit': {
+        if (p.player_id === store.session?.playerId && Array.isArray(p.your_cards)) {
+          this.soundHooks.onDeal?.();
+          store.setMyCards(p.your_cards as Card[]);
+        }
+        break;
+      }
+
+      case 'hand:blackjack_21': {
+        const name = String(p.display_name ?? 'Player');
+        const bounty = Number(p.bounty_total ?? 0);
+        store.pushToast(`${name} scored 21! Won $${bounty.toLocaleString()} BB bounty`, 'gold');
+        break;
+      }
+
+      case 'hand:blackjack_busted': {
+        const name = String(p.display_name ?? 'Player');
+        store.pushToast(`${name} busted (${Number(p.total ?? 22)}) and folded`, 'info');
         break;
       }
 

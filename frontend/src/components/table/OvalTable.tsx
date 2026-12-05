@@ -13,7 +13,11 @@ export function OvalTable({ children }: OvalTableProps) {
   const roomMode = useGameStore((s) => s.room?.game_mode);
   const mode = hand?.mode ?? roomMode;
   const isThreeBoards = mode === 'three_two_one' || (hand?.community_boards?.length ?? 0) >= 3;
-  const isPickingPhase = hand?.phase === 'partition' || hand?.phase === 'discard' || hand?.phase === 'draw';
+  const isPickingPhase =
+    hand?.phase === 'partition' ||
+    hand?.phase === 'discard' ||
+    hand?.phase === 'draw' ||
+    hand?.phase === 'blackjack_hit';
 
   // On desktop horizontal ovals, anchor 3-board / picking phases near the top of the felt;
   // on tall mobile portrait ovals, keep centered with bottom clearance so boards don't hug the top rail.

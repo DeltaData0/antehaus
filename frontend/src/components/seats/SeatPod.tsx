@@ -39,9 +39,12 @@ export function SeatPod({
 
   const isSplitMode =
     mode === 'pokerpatti' ||
+    mode === 'poker21' ||
+    mode === 'hilo_holdem' ||
     mode === 'five55' ||
     mode === 'seven77' ||
     mode === 'nine99' ||
+    mode === 'seven_card_double' ||
     mode === 'three_two_one';
   const isStagedReveal = hand?.phase === 'reveal' && Boolean(hand.current_reveal_stage);
   const activeStage =
@@ -99,8 +102,8 @@ export function SeatPod({
             isFolded ? 'opacity-65' : ''
           }`}
         >
-          {pokerCards.slice(0, 6).map((c, idx) => {
-            const count = Math.min(pokerCards.length, 6);
+          {pokerCards.slice(0, 7).map((c, idx) => {
+            const count = Math.min(pokerCards.length, 7);
             const mid = (count - 1) / 2;
             const angle = (idx - mid) * 5;
             return (

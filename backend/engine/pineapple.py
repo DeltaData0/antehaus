@@ -3,18 +3,26 @@ from typing import Any, Optional
 from engine.base import GameMode
 from engine.deck import Card, Deck, SUIT_ORDER
 from engine.holdem import TexasHoldemMode
+from evaluators.omaha_eval import evaluate_exact_k_holdem_with_cards
 from rooms.models import Player, PlayerStatus, Room, RoomSettings
 
 
 class CrazyPineappleMode(TexasHoldemMode):
-    """Crazy Pineapple: 3 hole cards pre-flop, discard 1 face-down after Flop betting."""
+    """Crazy Pineapple: 3 hole cards pre-flop, discard 1 after Flop, exact 2 hole + 3 board at showdown."""
 
     name = "pineapple"
     label = "Crazy Pineapple"
     hole_card_count = 3
-    category = "holdem"
-    tag = "3-Card Discard"
-    description = "3-card deal with post-flop mandatory discard before the Turn card is revealed."
+    category = "omaha"
+    tag = "3-Card • Exact 2+3"
+    description = "3 hole cards dealt, discard 1 after Flop. Showdown must use exact 2 remaining hole + 3 board cards."
+
+    def _evaluate_player_hand_with_cards(
+        self, hole_cards: list[Card], community_cards: list[Card]
+    ) -> tuple[tuple[int, tuple[int, ...]], str, list[Card]]:
+        if len(hole_cards) < 2 or len(community_cards) < 3:
+            return super()._evaluate_player_hand_with_cards(hole_cards, community_cards)
+        return evaluate_exact_k_holdem_with_cards(hole_cards, community_cards, 2)
 
     def get_intermediate_phase(self, after_round: str) -> Optional[str]:
         if after_round == "flop":

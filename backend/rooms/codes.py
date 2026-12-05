@@ -1,14 +1,12 @@
 import secrets
 import uuid
 
-_CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
+_CODE_ALPHABET = "23456789TJQKA"
 
 
 def generate_room_code() -> str:
-    """Generate a unique XXX-YYY private room code without ambiguous characters."""
-    part1 = "".join(secrets.choice(_CODE_ALPHABET) for _ in range(3))
-    part2 = "".join(secrets.choice(_CODE_ALPHABET) for _ in range(3))
-    return f"{part1}-{part2}"
+    """Generate a unique 5-character room code using playing-card ranks (2-9, T, J, Q, K, A)."""
+    return "".join(secrets.choice(_CODE_ALPHABET) for _ in range(5))
 
 
 def generate_player_id() -> str:

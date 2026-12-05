@@ -4,6 +4,7 @@ import { PlayingCard } from '../table/PlayingCard';
 import { MaterialIcon } from '../shared/MaterialIcon';
 import { DiscardTray } from '../modes/DiscardTray';
 import { DrawTray } from '../modes/DrawTray';
+import { BlackjackHitTray } from '../modes/BlackjackHitTray';
 import { PartitionTray } from '../modes/PartitionTray';
 import { Partition321Tray } from '../modes/Partition321Tray';
 import { TimerRing } from '../seats/TimerRing';
@@ -33,10 +34,14 @@ export function HeroZone() {
     phase === 'partition' &&
     inHand &&
     !me.has_acted_intermediate &&
-    (myCards.length === 5 || (is321 && myCards.length === 6));
+    (is321 ? myCards.length === 6 : myCards.length >= 4);
   const showDrawTray =
     phase === 'draw' && inHand && !me.has_acted_intermediate && myCards.length === 5;
-  const isPickingTray = showDiscardTray || showPartitionTray || showDrawTray;
+  const showBlackjackHitTray = Boolean(
+    phase === 'blackjack_hit' && isMyTurn && inHand && hand?.blackjack_info
+  );
+  const isPickingTray =
+    showDiscardTray || showPartitionTray || showDrawTray || showBlackjackHitTray;
 
   const isPostRound = room.status === 'between_hands' || room.status === 'rabbit_vote';
   const alreadyRevealed = Boolean(hand?.showdown_result?.revealed_hands?.[me.player_id]);
@@ -51,7 +56,7 @@ export function HeroZone() {
   const highlightCodes = new Set(activeStage?.winning_card_codes ?? []);
 
   const hasPartitionedSplit = Boolean(
-    me.tp_hand && me.tp_hand.length === 3 && me.he_hand && me.he_hand.length === 2
+    me.tp_hand && me.tp_hand.length > 0 && me.he_hand && me.he_hand.length > 0
   );
   const has321Split = Boolean(me.split_hands && me.split_hands.length === 3);
 
@@ -71,7 +76,7 @@ export function HeroZone() {
     } else {
       heroPokerCards = me.tp_hand!;
       heroUsedCards = me.he_hand!;
-      heroUsedLabel = 'HE';
+      heroUsedLabel = hand?.mode === 'hilo_holdem' ? 'HI' : 'HE';
     }
   } else if (hasPartitionedSplit) {
     heroPokerCards = me.he_hand!;
@@ -83,7 +88,13 @@ export function HeroZone() {
           ? '777'
           : hand?.mode === 'nine99'
             ? '999'
-            : 'TP';
+            : hand?.mode === 'poker21'
+              ? '21'
+              : hand?.mode === 'hilo_holdem'
+                ? 'LO'
+                : hand?.mode === 'seven_card_double'
+                  ? '5C'
+                  : 'TP';
   }
 
   const initials = me.display_name
@@ -135,6 +146,8 @@ export function HeroZone() {
         )
       ) : showDrawTray ? (
         <DrawTray cards={myCards} />
+      ) : showBlackjackHitTray && hand?.blackjack_info ? (
+        <BlackjackHitTray cards={myCards} info={hand.blackjack_info} />
       ) : (
         <>
           {/* Fanned Poker / Hole Cards above the pillbox */}

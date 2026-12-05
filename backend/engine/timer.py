@@ -9,6 +9,7 @@ class TimerKind(str, Enum):
     DISCARD = "discard"
     PARTITION = "partition"
     DRAW = "draw"
+    BLACKJACK = "blackjack_hit"
     REVEAL = "reveal"
     RABBIT_VOTE = "rabbit_vote"
     MODE_SELECT = "mode_select"

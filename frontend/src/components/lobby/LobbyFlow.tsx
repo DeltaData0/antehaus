@@ -175,9 +175,10 @@ export function LobbyFlow() {
               </label>
               <input
                 required
+                maxLength={5}
                 value={roomCode}
-                onChange={(e) => setRoomCode(e.target.value.toUpperCase())}
-                placeholder="K7P-92X"
+                onChange={(e) => setRoomCode(e.target.value.toUpperCase().replace(/[^2-9TJQKA]/g, ''))}
+                placeholder="K7T2A"
                 className="w-full bg-surface-container-lowest border border-outline-variant/50 rounded-lg px-3.5 py-2.5 text-sm font-stack-counter text-primary tracking-widest uppercase focus:outline-none focus:border-primary"
               />
             </div>
@@ -209,7 +210,7 @@ export function LobbyFlow() {
               </div>
               <div>
                 <label className="block font-label-fine text-[10px] uppercase tracking-widest text-outline mb-1.5">
-                  Host Stack
+                  Entry Stack
                 </label>
                 <input
                   type="number"

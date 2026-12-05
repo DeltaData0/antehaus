@@ -33,6 +33,7 @@ class RoomSettings:
     small_blind: int = 10
     big_blind: int = 20
     ante: int = 0
+    entry_stack: int = 2000
     turn_timer_seconds: int = 25
     discard_timer_seconds: int = 15
     partition_timer_seconds: int = 30
@@ -51,6 +52,7 @@ class RoomSettings:
             "small_blind": self.small_blind,
             "big_blind": self.big_blind,
             "ante": self.ante,
+            "entry_stack": self.entry_stack,
             "turn_timer_seconds": self.turn_timer_seconds,
             "discard_timer_seconds": self.discard_timer_seconds,
             "partition_timer_seconds": self.partition_timer_seconds,
@@ -73,6 +75,7 @@ class RoomSettings:
                     "small_blind",
                     "big_blind",
                     "ante",
+                    "entry_stack",
                     "turn_timer_seconds",
                     "discard_timer_seconds",
                     "partition_timer_seconds",
@@ -80,7 +83,8 @@ class RoomSettings:
                     "rabbit_vote_seconds",
                     "mode_select_seconds",
                 ):
-                    data[key] = max(0 if key == "ante" else 1, int(value))
+                    min_val = 0 if key == "ante" else 1
+                    data[key] = max(min_val, int(value))
                 elif key == "joker_count":
                     data[key] = min(4, max(1, int(value)))
                 elif key == "mode_selection_policy":

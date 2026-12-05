@@ -131,6 +131,14 @@ class MessageRouter:
                 await self._send_error(websocket, "INVALID_DRAW", err)
             return
 
+        if msg_type == "player:blackjack_action":
+            ok, err = await self.orchestrator.handle_blackjack_action(
+                room, player_id, str(payload.get("action", ""))
+            )
+            if not ok:
+                await self._send_error(websocket, "BLACKJACK_ERROR", err)
+            return
+
         if msg_type == "player:sit_out":
             player = room.players.get(player_id)
             if not player or player.seat_index is None:
@@ -206,7 +214,8 @@ class MessageRouter:
 
         if msg_type == "host:approve":
             target_id = str(payload.get("player_id", ""))
-            buy_in = int(payload.get("buy_in_amount", 1000))
+            raw_buy_in = payload.get("buy_in_amount")
+            buy_in = int(raw_buy_in) if raw_buy_in is not None else room.settings.entry_stack
             ok, err, player, staged = self.room_manager.approve_player(
                 room_id, player_id, target_id, buy_in
             )

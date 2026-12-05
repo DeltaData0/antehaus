@@ -23,20 +23,31 @@ class PokerPattiMode(GameMode):
     tag = "VIP Special"
     description = "5 hole cards split after final bet into 3 Teen Patti + 2 Hold'em. Splits pots 50/50."
     _front_label = "TP"
+    _front_count = 3
+    _he_count = 2
+    _front_title: Optional[str] = None
+    _he_stage_title = "Hold'em Pot"
+    _front_uses_board = False
 
     def _evaluate_front_3card(
         self, cards: list[Card]
     ) -> tuple[tuple[int, tuple[float | int, ...]], str]:
         return evaluate_teenpatti(cards)
 
+    def _evaluate_front_with_cards(
+        self, cards: list[Card], community_cards: list[Card]
+    ) -> tuple[tuple[Any, ...], str, list[Card]]:
+        score, desc = self._evaluate_front_3card(cards)
+        return score, desc, list(cards)
+
     def hero_hint(self, player: Player, community_cards: list[Card]) -> Optional[str]:
         if not player.hole_cards or player.status == PlayerStatus.FOLDED:
             return None
-        if len(player.tp_hand) == 3 and len(player.he_hand) == 2:
-            _, front_desc = self._evaluate_front_3card(player.tp_hand)
+        if len(player.tp_hand) == self._front_count and len(player.he_hand) == self._he_count:
+            _, front_desc, _ = self._evaluate_front_with_cards(player.tp_hand, community_cards)
             _, he_desc = evaluate_best_holdem(player.he_hand, community_cards)
             return f"{self._front_label}: {front_desc} • HE: {he_desc}"
-        return "5 Cards • Partition after River"
+        return f"{self.hole_card_count} Cards • Partition after River"
 
     def deal_hole_cards(self, players: list[Player], deck: Deck) -> dict[str, list[Card]]:
         dealt: dict[str, list[Card]] = {}
@@ -63,28 +74,38 @@ class PokerPattiMode(GameMode):
         if (
             not isinstance(tp_indices, list)
             or not isinstance(he_indices, list)
-            or len(tp_indices) != 3
-            or len(he_indices) != 2
+            or len(tp_indices) != self._front_count
+            or len(he_indices) != self._he_count
         ):
-            return False, "Must assign 3 cards to Teen Patti and 2 cards to Hold'em", [], []
+            return (
+                False,
+                f"Must assign {self._front_count} cards to {self._front_label} and {self._he_count} cards to Hold'em",
+                [],
+                [],
+            )
 
         if not all(isinstance(i, int) and not isinstance(i, bool) for i in (*tp_indices, *he_indices)):
             return False, "Card indices must be integers", [], []
 
         combined = [*tp_indices, *he_indices]
-        if sorted(combined) != [0, 1, 2, 3, 4]:
-            return False, "Partition must use each of the 5 hole cards exactly once", [], []
+        if sorted(combined) != list(range(self.hole_card_count)):
+            return (
+                False,
+                f"Partition must use each of the {self.hole_card_count} hole cards exactly once",
+                [],
+                [],
+            )
 
         return True, "", tp_indices, he_indices
 
     def save_partition_draft(
         self, room: Room, player_id: str, action_data: dict[str, Any]
     ) -> bool:
-        """Persist the player's current in-progress 3+2 arrangement for timeout fallback."""
+        """Persist the player's current in-progress split arrangement for timeout fallback."""
         player = room.players.get(player_id)
         if not player or player.status not in (PlayerStatus.SEATED, PlayerStatus.ALL_IN):
             return False
-        if player.has_acted_intermediate or len(player.hole_cards) != 5:
+        if player.has_acted_intermediate or len(player.hole_cards) != self.hole_card_count:
             return False
         ok, _, tp_indices, he_indices = self._extract_partition(player, action_data)
         if not ok:
@@ -102,9 +123,9 @@ class PokerPattiMode(GameMode):
         if player.status not in (PlayerStatus.SEATED, PlayerStatus.ALL_IN):
             return False, "Folded or inactive players cannot partition", {}
         if player.has_acted_intermediate:
-            return False, "You have already submitted your 3+2 partition", {}
-        if len(player.hole_cards) != 5:
-            return False, "Player must hold 5 hole cards to partition", {}
+            return False, f"You have already submitted your {self._front_count}+{self._he_count} partition", {}
+        if len(player.hole_cards) != self.hole_card_count:
+            return False, f"Player must hold {self.hole_card_count} hole cards to partition", {}
 
         ok, err, tp_indices, he_indices = self._extract_partition(player, action_data)
         if not ok:
@@ -119,17 +140,17 @@ class PokerPattiMode(GameMode):
         }
 
     def handle_intermediate_timeout(self, room: Room) -> list[dict[str, Any]]:
-        """Keep any arranged draft; otherwise auto-assign first 3 + last 2 dealt cards."""
+        """Keep any arranged draft; otherwise auto-assign first N + last M dealt cards."""
         auto_events: list[dict[str, Any]] = []
         for player in room.seated_players():
             if player.status not in (PlayerStatus.SEATED, PlayerStatus.ALL_IN):
                 continue
-            if player.has_acted_intermediate or len(player.hole_cards) != 5:
+            if player.has_acted_intermediate or len(player.hole_cards) != self.hole_card_count:
                 continue
 
-            if len(player.tp_hand) != 3 or len(player.he_hand) != 2:
-                player.tp_hand = list(player.hole_cards[:3])
-                player.he_hand = list(player.hole_cards[3:5])
+            if len(player.tp_hand) != self._front_count or len(player.he_hand) != self._he_count:
+                player.tp_hand = list(player.hole_cards[: self._front_count])
+                player.he_hand = list(player.hole_cards[self._front_count : self.hole_card_count])
             player.has_acted_intermediate = True
             auto_events.append(
                 {
@@ -153,18 +174,29 @@ class PokerPattiMode(GameMode):
         by_id = {p.player_id: p for p in players}
         seat_map = {p.player_id: (p.seat_index or 0) for p in players}
 
-        tp_scores: dict[str, tuple[tuple[int, tuple[float | int, ...]], str]] = {}
+        tp_scores: dict[str, tuple[tuple[Any, ...], str]] = {}
+        tp_best_cards: dict[str, list[Card]] = {}
         he_scores: dict[str, tuple[tuple[int, tuple[int, ...]], str]] = {}
         he_best_cards: dict[str, list[Card]] = {}
 
         for p in players:
             if p.player_id in folded_ids:
                 continue
-            tp_cards = p.tp_hand if len(p.tp_hand) == 3 else list(p.hole_cards[:3])
-            he_cards = p.he_hand if len(p.he_hand) == 2 else list(p.hole_cards[3:5])
+            tp_cards = (
+                p.tp_hand
+                if len(p.tp_hand) == self._front_count
+                else list(p.hole_cards[: self._front_count])
+            )
+            he_cards = (
+                p.he_hand
+                if len(p.he_hand) == self._he_count
+                else list(p.hole_cards[self._front_count : self.hole_card_count])
+            )
             p.tp_hand = tp_cards
             p.he_hand = he_cards
-            tp_scores[p.player_id] = self._evaluate_front_3card(tp_cards)
+            f_score, f_desc, f_cards = self._evaluate_front_with_cards(tp_cards, community_cards)
+            tp_scores[p.player_id] = (f_score, f_desc)
+            tp_best_cards[p.player_id] = f_cards
             score, desc, best_5 = evaluate_best_holdem_with_cards(he_cards, community_cards)
             he_scores[p.player_id] = (score, desc)
             he_best_cards[p.player_id] = best_5
@@ -260,11 +292,11 @@ class PokerPattiMode(GameMode):
         )
         tp_winning_codes = list(
             dict.fromkeys(
-                c.code for pid in tp_all_winners for c in by_id[pid].tp_hand
+                c.code for pid in tp_all_winners for c in tp_best_cards.get(pid, by_id[pid].tp_hand)
             )
         )
 
-        front_title = (
+        front_title = self._front_title if self._front_title else (
             "Teen Patti Pot"
             if self._front_label == "TP"
             else f"{self._front_label} Target Pot"
@@ -275,7 +307,7 @@ class PokerPattiMode(GameMode):
                 {
                     "stage_index": 0,
                     "key": "he",
-                    "title": "Hold'em Pot",
+                    "title": self._he_stage_title,
                     "board_index": 0,
                     "winners": he_all_winners,
                     "winning_desc": he_stage_breakdown[0]["desc"],
@@ -287,7 +319,7 @@ class PokerPattiMode(GameMode):
                     "stage_index": 1,
                     "key": "tp",
                     "title": front_title,
-                    "board_index": None,
+                    "board_index": 0 if self._front_uses_board and community_cards else None,
                     "winners": tp_all_winners,
                     "winning_desc": tp_stage_breakdown[0]["desc"],
                     "winning_card_codes": tp_winning_codes,

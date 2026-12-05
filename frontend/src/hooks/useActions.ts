@@ -37,6 +37,10 @@ export function useActions() {
     wsClient.send('player:draw', { discard_indices: discardIndices });
   }, []);
 
+  const submitBlackjackAction = useCallback((action: 'hit' | 'stand') => {
+    wsClient.send('player:blackjack_action', { action });
+  }, []);
+
   const voteRabbit = useCallback(
     (vote: boolean) => {
       setMyRabbitVote(vote);
@@ -131,6 +135,7 @@ export function useActions() {
     submitPartition321,
     updatePartition321Draft,
     submitDraw,
+    submitBlackjackAction,
     voteRabbit,
     requestRebuy,
     showCards,

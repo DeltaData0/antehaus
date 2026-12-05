@@ -29,13 +29,18 @@ export type GameModeName =
   | 'pineapple'
   | 'double_pot'
   | 'three_two_one'
+  | 'seven_card_double'
+  | 'hilo_holdem'
   | 'pokerpatti'
+  | 'poker21'
   | 'omaha'
+  | 'hilo_omaha'
   | 'five55'
   | 'seven77'
   | 'nine99'
   | 'five_card_draw'
-  | 'joker_holdem';
+  | 'joker_holdem'
+  | 'blackjack_mayhem';
 
 export type ModeSelectionPolicy = 'host' | 'random' | 'dealer' | 'winner' | 'polling';
 
@@ -71,6 +76,7 @@ export type TimerKind =
   | 'discard'
   | 'partition'
   | 'draw'
+  | 'blackjack_hit'
   | 'reveal'
   | 'rabbit_vote'
   | 'mode_select'
@@ -80,6 +86,7 @@ export interface RoomSettings {
   small_blind: number;
   big_blind: number;
   ante: number;
+  entry_stack: number;
   turn_timer_seconds: number;
   discard_timer_seconds: number;
   partition_timer_seconds: number;
@@ -194,6 +201,13 @@ export interface RabbitVoteSummary {
   eligible_voter_ids?: string[];
 }
 
+export interface BlackjackInfo {
+  total: number;
+  desc: string;
+  is_21: boolean;
+  can_hit: boolean;
+}
+
 export interface HandProjection {
   hand_number: number;
   mode: GameModeName;
@@ -204,6 +218,7 @@ export interface HandProjection {
   side_pots: SidePot[];
   active_player_id: string | null;
   turn_info: TurnInfo | null;
+  blackjack_info?: BlackjackInfo | null;
   hero_hint: string | null;
   showdown_result: ShowdownPayload | null;
   reveal_stage_index?: number | null;

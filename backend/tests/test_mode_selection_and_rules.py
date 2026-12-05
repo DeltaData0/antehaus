@@ -16,15 +16,19 @@ async def _dummy_emit(pid, msg_type, payload, seq):
 
 def test_categories_and_eligible_pool_filtering() -> None:
     cats = {c["id"] for c in list_categories()}
-    assert {"all", "holdem", "omaha", "wilds", "multimodes", "draw"}.issubset(cats)
+    assert {"all", "holdem", "omaha", "wilds", "multimodes", "draw", "special"}.issubset(cats)
     modes = {m["name"]: m["category"] for m in list_game_modes()}
     assert modes["holdem"] == "holdem"
-    assert modes["pineapple"] == "holdem"
+    assert modes["seven_card_double"] == "holdem"
+    assert modes["pineapple"] == "omaha"
+    assert modes["hilo_omaha"] == "omaha"
     assert modes["omaha"] == "omaha"
     assert modes["joker_holdem"] == "wilds"
     assert modes["pokerpatti"] == "multimodes"
+    assert modes["poker21"] == "multimodes"
     assert modes["seven77"] == "multimodes"
     assert modes["five_card_draw"] == "draw"
+    assert modes["blackjack_mayhem"] == "special"
 
     # With 5 players, five_card_draw is eligible; with 6 players, it is excluded
     all_5 = {m.name for m in eligible_modes_for("all", 5)}
@@ -33,7 +37,7 @@ def test_categories_and_eligible_pool_filtering() -> None:
     assert "five_card_draw" not in all_6
 
     multimodes = {m.name for m in eligible_modes_for("multimodes", 4)}
-    assert multimodes == {"pokerpatti", "five55", "seven77", "nine99"}
+    assert multimodes == {"pokerpatti", "poker21", "five55", "seven77", "nine99"}
 
 
 def test_dealer_winner_random_and_polling_selection_policies() -> None:
@@ -82,7 +86,7 @@ def test_dealer_winner_random_and_polling_selection_policies() -> None:
     assert room.status == RoomStatus.MODE_SELECT
     assert room.pending_mode_selection["policy"] == "polling"
     opts = room.pending_mode_selection["options"]
-    assert set(opts).issubset({"holdem", "pineapple", "double_pot", "three_two_one"})
+    assert set(opts).issubset({"holdem", "double_pot", "three_two_one", "seven_card_double", "hilo_holdem"})
     _run(orch.handle_poll_vote(room, host.player_id, opts[0]))
     _run(orch.handle_poll_vote(room, p2.player_id, opts[0]))
     _run(orch.handle_poll_vote(room, p3.player_id, opts[-1]))

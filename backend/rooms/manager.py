@@ -21,7 +21,10 @@ class RoomManager:
         while room_code in self._rooms:
             room_code = generate_room_code()
 
-        settings = RoomSettings().copy_with(settings_dict or {})
+        clean_stack = max(1, int(initial_stack))
+        merged_settings = dict(settings_dict or {})
+        merged_settings.setdefault("entry_stack", clean_stack)
+        settings = RoomSettings().copy_with(merged_settings)
         host_id = generate_player_id()
         session_token = generate_session_token()
 
@@ -30,7 +33,7 @@ class RoomManager:
             session_token=session_token,
             display_name=host_display_name.strip()[:24] or "Host",
             seat_index=0,
-            stack=max(1, int(initial_stack)),
+            stack=clean_stack,
             status=PlayerStatus.SEATED,
             is_host=True,
             connected=True,

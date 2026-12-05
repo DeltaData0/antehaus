@@ -64,12 +64,19 @@ export function ShowdownBanner() {
                       ? '777'
                       : showdown.mode === 'nine99'
                         ? '999'
-                        : 'TP'}
+                        : showdown.mode === 'poker21'
+                          ? '21'
+                          : showdown.mode === 'seven_card_double'
+                            ? '5C'
+                            : showdown.mode === 'hilo_omaha' || showdown.mode === 'hilo_holdem'
+                              ? 'LO'
+                              : 'TP'}
                   : {pr.tp_winners.map((id) => byId.get(id)?.display_name ?? id).join(', ')}
                 </strong>{' '}
                 ({pr.tp_desc}) •{' '}
                 <strong className="text-secondary">
-                  HE: {pr.he_winners.map((id) => byId.get(id)?.display_name ?? id).join(', ')}
+                  {showdown.mode === 'hilo_omaha' || showdown.mode === 'hilo_holdem' ? 'HI' : 'HE'}:{' '}
+                  {pr.he_winners.map((id) => byId.get(id)?.display_name ?? id).join(', ')}
                 </strong>{' '}
                 ({pr.he_desc})
               </span>

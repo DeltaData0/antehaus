@@ -17,6 +17,7 @@ from engine.deck import Card, Deck
 from engine.pot import calculate_pots
 from engine.registry import eligible_modes_for, get_game_mode, list_categories, list_game_modes
 from engine.timer import TimerKind
+from evaluators.blackjack_eval import evaluate_blackjack_hand
 from evaluators.holdem_eval import evaluate_best_holdem
 from evaluators.teenpatti_eval import evaluate_teenpatti
 from rooms.manager import RoomManager
@@ -41,6 +42,8 @@ class HandState:
     rabbit_revealed_boards: list[list[Card]] = field(default_factory=list)
     dead_contributions: dict[str, int] = field(default_factory=dict)
     reveal_stage_index: int = 0
+    blackjack_queue: list[str] = field(default_factory=list)
+    blackjack_active_id: Optional[str] = None
 
 _sys_rand = secrets.SystemRandom()
 
@@ -134,11 +137,22 @@ class GameOrchestrator:
                 is_self=(p.player_id == viewer_id),
             )
             if is_staged_reveal and hand and p.player_id != viewer_id and p.player_id in revealed_pids:
-                p_dict.pop("hole_cards", None)
-                if hand.mode_name in ("pokerpatti", "five55", "seven77", "nine99") and stage_idx < 1:
-                    p_dict.pop("tp_hand", None)
-                elif hand.mode_name == "three_two_one" and "split_hands" in p_dict:
-                    p_dict["split_hands"] = p_dict["split_hands"][: stage_idx + 1]
+                if hand.mode_name in (
+                    "pokerpatti",
+                    "five55",
+                    "seven77",
+                    "nine99",
+                    "poker21",
+                    "seven_card_double",
+                    "hilo_holdem",
+                ):
+                    p_dict.pop("hole_cards", None)
+                    if stage_idx < 1:
+                        p_dict.pop("tp_hand", None)
+                elif hand.mode_name == "three_two_one":
+                    p_dict.pop("hole_cards", None)
+                    if "split_hands" in p_dict:
+                        p_dict["split_hands"] = p_dict["split_hands"][: stage_idx + 1]
             seated_list.append(p_dict)
 
         viewer = room.players.get(viewer_id)
@@ -152,9 +166,26 @@ class GameOrchestrator:
             pot_total = sum(contribs.values())
 
             turn_info = None
-            active_pid = hand.betting.active_player_id if hand.betting else None
+            active_pid = hand.betting.active_player_id if hand.betting else hand.blackjack_active_id
             if active_pid and active_pid == viewer_id and viewer is not None and hand.betting is not None:
                 turn_info = get_valid_actions(viewer, hand.betting)
+            blackjack_info = None
+            if (
+                hand.phase == "blackjack_hit"
+                and viewer is not None
+                and viewer.status in (PlayerStatus.SEATED, PlayerStatus.ALL_IN)
+            ):
+                _, bj_total, bj_desc = evaluate_blackjack_hand(viewer.hole_cards)
+                blackjack_info = {
+                    "total": bj_total,
+                    "desc": bj_desc,
+                    "is_21": bj_total == 21,
+                    "can_hit": (
+                        active_pid == viewer_id
+                        and bj_total <= 21
+                        and hand.deck.remaining_count > 0
+                    ),
+                }
 
             projected_showdown = hand.showdown_result
             current_stage = None
@@ -176,6 +207,13 @@ class GameOrchestrator:
                             masked["tp_desc"] = r_entry.get("tp_desc")
                         if "split_hands" in r_entry:
                             masked["split_hands"] = r_entry["split_hands"][: stage_idx + 1]
+                        if (
+                            "cards" in r_entry
+                            and "he_hand" not in r_entry
+                            and "split_hands" not in r_entry
+                        ):
+                            masked["cards"] = r_entry["cards"]
+                            masked["holdem_desc"] = r_entry.get("holdem_desc")
                         filtered_rev[pid] = masked
                 projected_showdown = {
                     "mode": hand.showdown_result.get("mode"),
@@ -200,6 +238,7 @@ class GameOrchestrator:
                 "side_pots": [sp.to_dict() for sp in pots],
                 "active_player_id": active_pid,
                 "turn_info": turn_info,
+                "blackjack_info": blackjack_info,
                 "hero_hint": hero_hint,
                 "showdown_result": projected_showdown,
                 "reveal_stage_index": stage_idx if is_staged_reveal else None,
@@ -705,10 +744,45 @@ class GameOrchestrator:
         room.timer_controller.cancel()
         await self._on_betting_round_complete(room)
 
+    def _refund_uncalled_excess(self, room: Room) -> None:
+        """Immediately return any uncalled bet excess to a single over-contributing player."""
+        hand = room.hand_state
+        if not hand:
+            return
+        participants = self._hand_participants(room)
+        if len(participants) < 2:
+            return
+        contrib_pairs: list[tuple[int, Optional[Player]]] = [
+            (p.total_hand_bet, p) for p in participants if p.total_hand_bet > 0
+        ]
+        for amt in hand.dead_contributions.values():
+            if amt > 0:
+                contrib_pairs.append((amt, None))
+        if len(contrib_pairs) < 2:
+            return
+        contrib_pairs.sort(key=lambda item: item[0], reverse=True)
+        top_amt, top_player = contrib_pairs[0]
+        second_amt = contrib_pairs[1][0]
+        if (
+            top_player is not None
+            and top_player.status != PlayerStatus.FOLDED
+            and top_amt > second_amt
+        ):
+            refund = top_amt - second_amt
+            top_player.stack += refund
+            top_player.total_hand_bet -= refund
+            top_player.current_bet = max(0, top_player.current_bet - refund)
+            if top_player.status == PlayerStatus.ALL_IN and top_player.stack > 0:
+                top_player.status = PlayerStatus.SEATED
+            room.add_log(
+                f"Returned ${refund:,} uncalled bet to {top_player.display_name}."
+            )
+
     async def _on_betting_round_complete(self, room: Room) -> None:
         hand = room.hand_state
         if not hand:
             return
+        self._refund_uncalled_excess(room)
         mode = get_game_mode(hand.mode_name)
         current_round = hand.phase
 
@@ -721,6 +795,9 @@ class GameOrchestrator:
         await self._advance_to_next_street_or_showdown(room, mode)
 
     async def _start_intermediate_phase(self, room: Room, mode: GameMode, phase_name: str) -> None:
+        if phase_name == "blackjack_hit":
+            await self._start_blackjack_hit_phase(room, mode)
+            return
         hand = room.hand_state
         assert hand is not None
         hand.betting = None
@@ -748,6 +825,201 @@ class GameOrchestrator:
             {"phase": phase_name, "timer_ms": duration_ms},
         )
         await self.broadcast_room_state(room)
+
+    async def _start_blackjack_hit_phase(self, room: Room, mode: GameMode) -> None:
+        hand = room.hand_state
+        assert hand is not None
+        hand.betting = None
+        participants = self._hand_participants(room)
+        active = [p for p in participants if p.status in (PlayerStatus.SEATED, PlayerStatus.ALL_IN)]
+        ordered = ordered_seats_from(active, room.dealer_seat, room.settings.max_players)
+        if not ordered:
+            await self._advance_to_next_street_or_showdown(room, mode)
+            return
+
+        hand.phase = "blackjack_hit"
+        hand.blackjack_queue = [p.player_id for p in ordered]
+        await self._advance_blackjack_turn(room, mode)
+
+    async def _advance_blackjack_turn(self, room: Room, mode: GameMode) -> None:
+        hand = room.hand_state
+        assert hand is not None
+        while hand.blackjack_queue:
+            next_id = hand.blackjack_queue[0]
+            player = room.players.get(next_id)
+            if player and player.status in (PlayerStatus.SEATED, PlayerStatus.ALL_IN):
+                hand.blackjack_active_id = next_id
+                duration_ms = mode.get_intermediate_timer_seconds(room.settings) * 1000
+                room.timer_controller.start_timer(
+                    TimerKind.BLACKJACK,
+                    duration_ms,
+                    self._on_blackjack_timeout,
+                    room.room_id,
+                    next_id,
+                    target_player_id=next_id,
+                )
+                await self.broadcast_event(
+                    room,
+                    "hand:phase",
+                    {"phase": "blackjack_hit", "timer_ms": duration_ms, "player_id": next_id},
+                )
+                await self.broadcast_room_state(room)
+                return
+            hand.blackjack_queue.pop(0)
+
+        hand.blackjack_active_id = None
+        room.timer_controller.cancel()
+        await self._advance_to_next_street_or_showdown(room, mode)
+
+    def _collect_blackjack_21_bounty(self, room: Room, winner: Player) -> int:
+        """Every hand participant (even folded or busted) pays BB directly to a player scoring 21."""
+        hand = room.hand_state
+        if not hand:
+            return 0
+        bb = room.settings.big_blind
+        total_bounty = 0
+        for pid in hand.participant_ids:
+            if pid == winner.player_id:
+                continue
+            other = room.players.get(pid)
+            if not other or other.stack <= 0:
+                continue
+            paid = min(other.stack, bb)
+            other.stack -= paid
+            total_bounty += paid
+        winner.stack += total_bounty
+        return total_bounty
+
+    async def handle_blackjack_action(
+        self, room: Room, player_id: str, action: str
+    ) -> tuple[bool, str]:
+        if room.status == RoomStatus.PAUSED:
+            return False, "Table is currently paused by the host"
+        if room.status != RoomStatus.PLAYING:
+            return False, "Hand is not currently accepting Blackjack actions"
+        hand = room.hand_state
+        if not hand or hand.phase != "blackjack_hit":
+            return False, "Not currently in Blackjack Hit phase"
+        if hand.blackjack_active_id != player_id:
+            return False, "It is not your Blackjack Hit turn"
+
+        player = room.players.get(player_id)
+        if not player or player.status not in (PlayerStatus.SEATED, PlayerStatus.ALL_IN):
+            return False, "You are not active in this phase"
+
+        act = action.strip().lower()
+        if act not in ("hit", "stand"):
+            return False, "Blackjack action must be 'hit' or 'stand'"
+
+        room.timer_controller.cancel()
+        mode = get_game_mode(hand.mode_name)
+
+        if act == "stand":
+            _, total, _ = evaluate_blackjack_hand(player.hole_cards)
+            if total == 21:
+                bounty = self._collect_blackjack_21_bounty(room, player)
+                room.add_log(
+                    f"{player.display_name} stood on Natural 21! Collected ${bounty:,} BB bounty."
+                )
+                await self.broadcast_event(
+                    room,
+                    "hand:blackjack_21",
+                    {
+                        "player_id": player.player_id,
+                        "display_name": player.display_name,
+                        "bounty_total": bounty,
+                        "natural": True,
+                    },
+                )
+            else:
+                room.add_log(f"{player.display_name} stood ({len(player.hole_cards)} cards).")
+            if hand.blackjack_queue and hand.blackjack_queue[0] == player_id:
+                hand.blackjack_queue.pop(0)
+            await self._advance_blackjack_turn(room, mode)
+            return True, ""
+
+        # act == "hit"
+        if hand.deck.remaining_count == 0:
+            return False, "No cards remaining in deck to hit"
+
+        new_card = hand.deck.draw(1)[0]
+        player.hole_cards.append(new_card)
+        _, total, _ = evaluate_blackjack_hand(player.hole_cards)
+
+        seq = self._next_seq(room)
+        await self.emit_to_player(
+            player.player_id,
+            "hand:blackjack_hit",
+            {
+                "player_id": player.player_id,
+                "card": new_card.to_dict(),
+                "your_cards": [c.to_dict() for c in player.hole_cards],
+                "total": total,
+            },
+            seq,
+        )
+
+        if total > 21:
+            player.status = PlayerStatus.FOLDED
+            room.add_log(
+                f"{player.display_name} hit and busted ({total}) -> Folded."
+            )
+            await self.broadcast_event(
+                room,
+                "hand:blackjack_busted",
+                {
+                    "player_id": player.player_id,
+                    "display_name": player.display_name,
+                    "total": total,
+                },
+            )
+            if hand.blackjack_queue and hand.blackjack_queue[0] == player_id:
+                hand.blackjack_queue.pop(0)
+            non_folded = [
+                p
+                for p in self._hand_participants(room)
+                if p.status in (PlayerStatus.SEATED, PlayerStatus.ALL_IN)
+            ]
+            if len(non_folded) == 1:
+                hand.blackjack_queue = []
+                hand.blackjack_active_id = None
+                await self._resolve_uncontested_win(room, non_folded[0])
+                return True, ""
+            await self._advance_blackjack_turn(room, mode)
+            return True, ""
+
+        if total == 21:
+            bounty = self._collect_blackjack_21_bounty(room, player)
+            room.add_log(
+                f"{player.display_name} hit 21! Collected ${bounty:,} BB bounty and turn ends."
+            )
+            await self.broadcast_event(
+                room,
+                "hand:blackjack_21",
+                {
+                    "player_id": player.player_id,
+                    "display_name": player.display_name,
+                    "bounty_total": bounty,
+                    "natural": False,
+                },
+            )
+            if hand.blackjack_queue and hand.blackjack_queue[0] == player_id:
+                hand.blackjack_queue.pop(0)
+            await self._advance_blackjack_turn(room, mode)
+            return True, ""
+
+        room.add_log(f"{player.display_name} hit ({len(player.hole_cards)} cards).")
+        await self._advance_blackjack_turn(room, mode)
+        return True, ""
+
+    async def _on_blackjack_timeout(self, room_id: str, player_id: str) -> None:
+        room = self.room_manager.get_room(room_id)
+        if not room or room.status != RoomStatus.PLAYING or not room.hand_state:
+            return
+        hand = room.hand_state
+        if hand.phase != "blackjack_hit" or hand.blackjack_active_id != player_id:
+            return
+        await self.handle_blackjack_action(room, player_id, "stand")
 
     async def _advance_to_next_street_or_showdown(self, room: Room, mode: GameMode) -> None:
         hand = room.hand_state
@@ -988,6 +1260,7 @@ class GameOrchestrator:
         assert hand is not None
         room.timer_controller.cancel()
         hand.betting = None
+        self._refund_uncalled_excess(room)
 
         participants = self._hand_participants(room)
         contribs, folded = self._hand_contribs_and_folded(participants, hand)

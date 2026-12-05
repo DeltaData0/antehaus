@@ -14,6 +14,7 @@ const DEFAULT_CATEGORIES: CategoryMeta[] = [
   { id: 'wilds', label: 'Wilds' },
   { id: 'multimodes', label: 'Multi-Modes' },
   { id: 'draw', label: 'Draw' },
+  { id: 'special', label: 'Special' },
 ];
 
 const SELECTION_POLICIES: Array<{ id: ModeSelectionPolicy; label: string; desc: string }> = [
@@ -36,9 +37,9 @@ const FALLBACK_MODES: ModeMeta[] = [
   {
     name: 'pineapple',
     label: 'Crazy Pineapple',
-    category: 'holdem',
-    tag: '3-Card Discard',
-    description: '3-card deal with post-flop mandatory discard before the Turn card is revealed.',
+    category: 'omaha',
+    tag: '3-Card • Exact 2+3',
+    description: '3 hole cards dealt, discard 1 after Flop. Showdown must use exact 2 remaining hole + 3 board cards.',
     max_players_limit: null,
   },
   {
@@ -111,6 +112,7 @@ export function HostDrawer() {
   const [sbDraft, setSbDraft] = useState(10);
   const [bbDraft, setBbDraft] = useState(20);
   const [anteDraft, setAnteDraft] = useState(0);
+  const [entryStackDraft, setEntryStackDraft] = useState(2000);
   const [turnTimerDraft, setTurnTimerDraft] = useState(25);
   const [discardTimerDraft, setDiscardTimerDraft] = useState(15);
   const [partitionTimerDraft, setPartitionTimerDraft] = useState(30);
@@ -128,6 +130,7 @@ export function HostDrawer() {
     setSbDraft(activeSettings.small_blind);
     setBbDraft(activeSettings.big_blind);
     setAnteDraft(activeSettings.ante);
+    setEntryStackDraft(activeSettings.entry_stack ?? 2000);
     setTurnTimerDraft(activeSettings.turn_timer_seconds);
     setDiscardTimerDraft(activeSettings.discard_timer_seconds);
     setPartitionTimerDraft(activeSettings.partition_timer_seconds);
@@ -167,6 +170,7 @@ export function HostDrawer() {
       small_blind: sbDraft,
       big_blind: bbDraft,
       ante: anteDraft,
+      entry_stack: entryStackDraft,
       turn_timer_seconds: turnTimerDraft,
       discard_timer_seconds: discardTimerDraft,
       partition_timer_seconds: partitionTimerDraft,
@@ -331,7 +335,8 @@ export function HostDrawer() {
 
                 <div className="space-y-space-sm">
                   {applicants.map((app) => {
-                    const buyInVal = buyInDrafts[app.player_id] ?? 2000;
+                    const defaultEntry = room.settings.entry_stack ?? 2000;
+                    const buyInVal = buyInDrafts[app.player_id] ?? defaultEntry;
                     const initials = app.display_name.slice(0, 2).toUpperCase();
                     return (
                       <div
@@ -801,6 +806,7 @@ export function HostDrawer() {
                     { label: 'Small Blind ($)', val: sbDraft, set: setSbDraft, min: 1 },
                     { label: 'Big Blind ($)', val: bbDraft, set: setBbDraft, min: 2 },
                     { label: 'Ante ($)', val: anteDraft, set: setAnteDraft, min: 0 },
+                    { label: 'Entry Stack ($)', val: entryStackDraft, set: setEntryStackDraft, min: 1 },
                     { label: 'Turn Timer (s)', val: turnTimerDraft, set: setTurnTimerDraft, min: 5 },
                     { label: 'Discard Timer (s)', val: discardTimerDraft, set: setDiscardTimerDraft, min: 5 },
                     { label: 'Partition Timer (s)', val: partitionTimerDraft, set: setPartitionTimerDraft, min: 5 },
@@ -873,6 +879,7 @@ export function HostDrawer() {
                   setSbDraft(10);
                   setBbDraft(20);
                   setAnteDraft(0);
+                  setEntryStackDraft(2000);
                   setTurnTimerDraft(25);
                   setDiscardTimerDraft(15);
                   setPartitionTimerDraft(30);
