@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { motion } from 'motion/react';
+import { useEffect, useRef, useState } from 'react';
+import { motion, useMotionTemplate, useMotionValue, useSpring } from 'motion/react';
 import { useRoom } from '../../hooks/useRoom';
 import { useGameStore } from '../../store/useGameStore';
 import { Card } from '../../store/types';
@@ -21,6 +21,103 @@ const FELT_GRADIENTS: Record<'emerald' | 'obsidian' | 'burgundy', string> = {
   burgundy: 'from-[#4d1a24] via-[#341018] to-[#20080d]',
 };
 
+interface HomescreenTiltCardProps {
+  card: Card;
+  index: number;
+}
+
+/**
+ * Fixed-slot homescreen card with an independent 3D pivot and cursor-tracking front gloss.
+ * Card position stays locked in the felt grid (zero x/y translation); only its front tilts.
+ */
+function HomescreenTiltCard({ card, index }: HomescreenTiltCardProps) {
+  const slotRef = useRef<HTMLDivElement>(null);
+
+  const targetRotateX = useMotionValue(0);
+  const targetRotateY = useMotionValue(0);
+  const targetGlossX = useMotionValue(50);
+  const targetGlossY = useMotionValue(50);
+  const targetGlossOpacity = useMotionValue(0);
+
+  const rotateX = useSpring(targetRotateX, { stiffness: 170, damping: 22, mass: 0.55 });
+  const rotateY = useSpring(targetRotateY, { stiffness: 170, damping: 22, mass: 0.55 });
+  const glossX = useSpring(targetGlossX, { stiffness: 180, damping: 24 });
+  const glossY = useSpring(targetGlossY, { stiffness: 180, damping: 24 });
+  const glossOpacity = useSpring(targetGlossOpacity, { stiffness: 130, damping: 24 });
+
+  const glossBackground = useMotionTemplate`radial-gradient(circle at ${glossX}% ${glossY}%, rgba(255, 248, 224, 0.34) 0%, rgba(242, 202, 80, 0.16) 34%, transparent 70%)`;
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+    const resetTilt = () => {
+      targetRotateX.set(0);
+      targetRotateY.set(0);
+      targetGlossOpacity.set(0);
+    };
+
+    const handlePointerMove = (e: PointerEvent) => {
+      if (e.pointerType !== 'mouse' || !slotRef.current) return;
+      const rect = slotRef.current.getBoundingClientRect();
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + rect.height / 2;
+      const dx = e.clientX - cx;
+      const dy = e.clientY - cy;
+
+      const nx = Math.tanh(dx / 240);
+      const ny = Math.tanh(dy / 240);
+
+      targetRotateY.set(nx * 12);
+      targetRotateX.set(-ny * 10);
+      targetGlossX.set(50 + nx * 38);
+      targetGlossY.set(50 + ny * 38);
+
+      const proximity = Math.exp(-(dx * dx + dy * dy) / (240 * 240));
+      targetGlossOpacity.set(0.5 + 0.5 * proximity);
+    };
+
+    window.addEventListener('pointermove', handlePointerMove, { passive: true });
+    document.addEventListener('mouseleave', resetTilt);
+    window.addEventListener('blur', resetTilt);
+
+    return () => {
+      window.removeEventListener('pointermove', handlePointerMove);
+      document.removeEventListener('mouseleave', resetTilt);
+      window.removeEventListener('blur', resetTilt);
+    };
+  }, [targetGlossOpacity, targetGlossX, targetGlossY, targetRotateX, targetRotateY]);
+
+  return (
+    <div ref={slotRef} style={{ perspective: 750 }}>
+      <motion.div
+        style={{
+          rotateX,
+          rotateY,
+          transformStyle: 'preserve-3d',
+          transformOrigin: 'center center',
+        }}
+        className="relative will-change-transform"
+      >
+        <PlayingCard
+          card={card}
+          size="lg"
+          index={index}
+          className="!w-[clamp(50px,14.5vw,60px)] sm:!w-14 md:!w-16 lg:!w-[72px] shadow-[0_12px_26px_rgba(0,0,0,0.58)]"
+        />
+        <motion.div
+          aria-hidden="true"
+          className="absolute inset-0 rounded-[5px] pointer-events-none z-[5]"
+          style={{
+            background: glossBackground,
+            opacity: glossOpacity,
+          }}
+        />
+      </motion.div>
+    </div>
+  );
+}
+
 export function LobbyFlow() {
   const { createRoom, joinRoom } = useRoom();
   const pendingStatus = useGameStore((s) => s.pendingStatus);
@@ -37,6 +134,19 @@ export function LobbyFlow() {
   const [bb, setBb] = useState(20);
   const [startingStack, setStartingStack] = useState(2000);
 
+  const initialX = typeof window !== 'undefined' ? window.innerWidth / 2 : 640;
+  const initialY = typeof window !== 'undefined' ? window.innerHeight / 2 : 360;
+
+  const pointerX = useMotionValue(initialX);
+  const pointerY = useMotionValue(initialY);
+  const targetAuraOpacity = useMotionValue(0);
+
+  const goldX = useSpring(pointerX, { stiffness: 190, damping: 28, mass: 0.5 });
+  const goldY = useSpring(pointerY, { stiffness: 190, damping: 28, mass: 0.5 });
+  const emberX = useSpring(pointerX, { stiffness: 110, damping: 30, mass: 0.9 });
+  const emberY = useSpring(pointerY, { stiffness: 110, damping: 30, mass: 0.9 });
+  const auraOpacity = useSpring(targetAuraOpacity, { stiffness: 120, damping: 24 });
+
   useEffect(() => {
     const paramRoom = new URLSearchParams(window.location.search).get('room');
     if (paramRoom) {
@@ -44,6 +154,33 @@ export function LobbyFlow() {
       setTab('join');
     }
   }, []);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reducedMotion) return;
+
+    const resetPointer = () => {
+      targetAuraOpacity.set(0);
+    };
+
+    const handlePointerMove = (e: PointerEvent) => {
+      if (e.pointerType !== 'mouse') return;
+      pointerX.set(e.clientX);
+      pointerY.set(e.clientY);
+      targetAuraOpacity.set(1);
+    };
+
+    window.addEventListener('pointermove', handlePointerMove, { passive: true });
+    document.addEventListener('mouseleave', resetPointer);
+    window.addEventListener('blur', resetPointer);
+
+    return () => {
+      window.removeEventListener('pointermove', handlePointerMove);
+      document.removeEventListener('mouseleave', resetPointer);
+      window.removeEventListener('blur', resetPointer);
+    };
+  }, [pointerX, pointerY, targetAuraOpacity]);
 
   if (pendingStatus === 'pending') {
     return (
@@ -83,14 +220,42 @@ export function LobbyFlow() {
 
   return (
     <div
-      className="min-h-screen w-full text-on-surface overflow-x-hidden flex flex-col justify-between px-3 sm:px-5 lg:px-6 py-2.5 sm:py-3.5"
+      className="relative min-h-screen w-full text-on-surface overflow-x-hidden flex flex-col justify-between px-3 sm:px-5 lg:px-6 py-2.5 sm:py-3.5"
       style={{
         backgroundColor: '#0b0e13',
         backgroundImage:
           'radial-gradient(ellipse 68% 58% at 50% 42%, rgba(39, 78, 64, 0.16) 0%, rgba(17, 19, 25, 0.65) 55%, #0b0e13 100%)',
       }}
     >
-      <div className="w-full flex-1 flex flex-col justify-between gap-2">
+      {/* Subtle Blurred Golden & Ember Cursor Aura on Dark Salon Background */}
+      <div className="fixed inset-0 pointer-events-none overflow-hidden z-0" aria-hidden="true">
+        <motion.div
+          style={{ x: emberX, y: emberY, opacity: auraOpacity }}
+          className="fixed top-0 left-0 will-change-transform"
+        >
+          <div
+            className="w-[560px] h-[560px] -translate-x-1/2 -translate-y-1/2 rounded-full blur-3xl"
+            style={{
+              background:
+                'radial-gradient(circle, rgba(217, 95, 38, 0.14) 0%, rgba(166, 52, 22, 0.06) 44%, transparent 74%)',
+            }}
+          />
+        </motion.div>
+        <motion.div
+          style={{ x: goldX, y: goldY, opacity: auraOpacity }}
+          className="fixed top-0 left-0 will-change-transform"
+        >
+          <div
+            className="w-[420px] h-[420px] -translate-x-1/2 -translate-y-1/2 rounded-full blur-3xl"
+            style={{
+              background:
+                'radial-gradient(circle, rgba(242, 202, 80, 0.15) 0%, rgba(212, 175, 55, 0.06) 40%, transparent 72%)',
+            }}
+          />
+        </motion.div>
+      </div>
+
+      <div className="relative z-10 w-full flex-1 flex flex-col justify-between gap-2">
         {/* Top Minimal Salon Header */}
         <header className="w-full flex items-center justify-between gap-3 z-20 flex-shrink-0">
           <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
@@ -175,13 +340,7 @@ export function LobbyFlow() {
                       aria-label="Royal Flush community cards showcase"
                     >
                       {ROYAL_FLUSH_CARDS.map((card, idx) => (
-                        <PlayingCard
-                          key={card.code}
-                          card={card}
-                          size="lg"
-                          index={idx}
-                          className="!w-[clamp(50px,14.5vw,60px)] sm:!w-14 md:!w-16 lg:!w-[72px] shadow-[0_12px_26px_rgba(0,0,0,0.58)]"
-                        />
+                        <HomescreenTiltCard key={card.code} card={card} index={idx} />
                       ))}
                     </div>
                   </div>
