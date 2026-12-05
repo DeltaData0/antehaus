@@ -103,7 +103,7 @@ function HomescreenTiltCard({ card, index }: HomescreenTiltCardProps) {
           card={card}
           size="lg"
           index={index}
-          className="!w-[clamp(50px,14.5vw,60px)] sm:!w-14 md:!w-16 lg:!w-[72px] shadow-[0_12px_26px_rgba(0,0,0,0.58)]"
+          className="!w-[clamp(48px,13.5vw,54px)] sm:!w-14 md:!w-16 lg:!w-[72px] shadow-[0_12px_26px_rgba(0,0,0,0.58)]"
         />
         <motion.div
           aria-hidden="true"
@@ -134,19 +134,6 @@ export function LobbyFlow() {
   const [bb, setBb] = useState(20);
   const [startingStack, setStartingStack] = useState(2000);
 
-  const initialX = typeof window !== 'undefined' ? window.innerWidth / 2 : 640;
-  const initialY = typeof window !== 'undefined' ? window.innerHeight / 2 : 360;
-
-  const pointerX = useMotionValue(initialX);
-  const pointerY = useMotionValue(initialY);
-  const targetAuraOpacity = useMotionValue(0);
-
-  const goldX = useSpring(pointerX, { stiffness: 190, damping: 28, mass: 0.5 });
-  const goldY = useSpring(pointerY, { stiffness: 190, damping: 28, mass: 0.5 });
-  const emberX = useSpring(pointerX, { stiffness: 110, damping: 30, mass: 0.9 });
-  const emberY = useSpring(pointerY, { stiffness: 110, damping: 30, mass: 0.9 });
-  const auraOpacity = useSpring(targetAuraOpacity, { stiffness: 120, damping: 24 });
-
   useEffect(() => {
     const paramRoom = new URLSearchParams(window.location.search).get('room');
     if (paramRoom) {
@@ -155,37 +142,10 @@ export function LobbyFlow() {
     }
   }, []);
 
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (reducedMotion) return;
-
-    const resetPointer = () => {
-      targetAuraOpacity.set(0);
-    };
-
-    const handlePointerMove = (e: PointerEvent) => {
-      if (e.pointerType !== 'mouse') return;
-      pointerX.set(e.clientX);
-      pointerY.set(e.clientY);
-      targetAuraOpacity.set(1);
-    };
-
-    window.addEventListener('pointermove', handlePointerMove, { passive: true });
-    document.addEventListener('mouseleave', resetPointer);
-    window.addEventListener('blur', resetPointer);
-
-    return () => {
-      window.removeEventListener('pointermove', handlePointerMove);
-      document.removeEventListener('mouseleave', resetPointer);
-      window.removeEventListener('blur', resetPointer);
-    };
-  }, [pointerX, pointerY, targetAuraOpacity]);
-
   if (pendingStatus === 'pending') {
     return (
-      <div className="min-h-screen bg-surface-container-lowest flex items-center justify-center p-6 relative overflow-hidden">
-        <div className="absolute inset-0 pointer-events-none bg-[radial-gradient(ellipse_68%_58%_at_50%_42%,_rgba(39,78,64,0.16)_0%,_rgba(17,19,25,0.65)_55%,_#0b0e13_100%)]" />
+      <div className="min-h-screen flex items-center justify-center p-6 relative overflow-hidden">
+        <div className="absolute inset-0 pointer-events-none bg-[radial-gradient(ellipse_68%_58%_at_50%_42%,_rgba(39,78,64,0.16)_0%,_rgba(17,19,25,0.45)_55%,_transparent_100%)]" />
         <motion.div
           initial={{ opacity: 0, scale: 0.96 }}
           animate={{ opacity: 1, scale: 1 }}
@@ -220,41 +180,12 @@ export function LobbyFlow() {
 
   return (
     <div
-      className="relative min-h-screen w-full text-on-surface overflow-x-hidden flex flex-col justify-between px-3 sm:px-5 lg:px-6 py-2.5 sm:py-3.5"
+      className="relative min-h-screen w-full text-on-surface overflow-x-hidden flex flex-col justify-between px-3 sm:px-6 py-2.5 sm:py-3.5"
       style={{
-        backgroundColor: '#0b0e13',
         backgroundImage:
-          'radial-gradient(ellipse 68% 58% at 50% 42%, rgba(39, 78, 64, 0.16) 0%, rgba(17, 19, 25, 0.65) 55%, #0b0e13 100%)',
+          'radial-gradient(ellipse 68% 58% at 50% 42%, rgba(39, 78, 64, 0.16) 0%, rgba(17, 19, 25, 0.45) 55%, transparent 100%)',
       }}
     >
-      {/* Subtle Blurred Golden & Ember Cursor Aura on Dark Salon Background */}
-      <div className="fixed inset-0 pointer-events-none overflow-hidden z-0" aria-hidden="true">
-        <motion.div
-          style={{ x: emberX, y: emberY, opacity: auraOpacity }}
-          className="fixed top-0 left-0 will-change-transform"
-        >
-          <div
-            className="w-[560px] h-[560px] -translate-x-1/2 -translate-y-1/2 rounded-full blur-3xl"
-            style={{
-              background:
-                'radial-gradient(circle, rgba(217, 95, 38, 0.14) 0%, rgba(166, 52, 22, 0.06) 44%, transparent 74%)',
-            }}
-          />
-        </motion.div>
-        <motion.div
-          style={{ x: goldX, y: goldY, opacity: auraOpacity }}
-          className="fixed top-0 left-0 will-change-transform"
-        >
-          <div
-            className="w-[420px] h-[420px] -translate-x-1/2 -translate-y-1/2 rounded-full blur-3xl"
-            style={{
-              background:
-                'radial-gradient(circle, rgba(242, 202, 80, 0.15) 0%, rgba(212, 175, 55, 0.06) 40%, transparent 72%)',
-            }}
-          />
-        </motion.div>
-      </div>
-
       <div className="relative z-10 w-full flex-1 flex flex-col justify-between gap-2">
         {/* Top Minimal Salon Header */}
         <header className="w-full flex items-center justify-between gap-3 z-20 flex-shrink-0">
@@ -285,10 +216,10 @@ export function LobbyFlow() {
         </header>
 
         {/* Main Centerpiece: Luxury Oval Poker Table + Floating Entry Panel */}
-        <main className="flex-1 flex flex-col items-center justify-center py-1 relative min-h-0">
+        <main className="flex-1 flex flex-col items-center justify-center py-1 px-1 md:px-10 relative min-h-0">
           <div className="relative w-full flex flex-col items-center">
-            {/* Outer Padded Charcoal Armrest Rail */}
-            <div className="w-full rounded-[64px] sm:rounded-[110px] md:rounded-full p-2 sm:p-3 lg:p-3.5 bg-gradient-to-b from-surface-container-high to-surface-container-low border border-outline-variant/80 shadow-[0_24px_70px_rgba(0,0,0,0.85)] relative">
+            {/* Outer Padded Charcoal Armrest Rail — matched to in-game OvalTable width */}
+            <div className="w-full max-w-[340px] md:max-w-[1140px] rounded-[64px] sm:rounded-[110px] md:rounded-full p-2 sm:p-3 lg:p-3.5 bg-gradient-to-b from-surface-container-high to-surface-container-low border border-outline-variant/80 shadow-[0_24px_70px_rgba(0,0,0,0.85)] relative">
               {/* Thin Metallic Gold Inlay Trim */}
               <div
                 className="w-full rounded-[56px] sm:rounded-[100px] md:rounded-full p-1 sm:p-1.5"
@@ -385,8 +316,8 @@ export function LobbyFlow() {
                   aria-selected={tab === 'create'}
                   onClick={() => setTab('create')}
                   className={`py-1.5 px-2 sm:px-3 rounded-md font-label-action text-[11px] uppercase tracking-wider transition-all ${tab === 'create'
-                      ? 'bg-gradient-to-b from-primary to-primary-container text-on-primary font-bold shadow'
-                      : 'text-on-surface-variant hover:text-primary'
+                    ? 'bg-gradient-to-b from-primary to-primary-container text-on-primary font-bold shadow'
+                    : 'text-on-surface-variant hover:text-primary'
                     }`}
                 >
                   Host Private Room
@@ -397,8 +328,8 @@ export function LobbyFlow() {
                   aria-selected={tab === 'join'}
                   onClick={() => setTab('join')}
                   className={`py-1.5 px-2 sm:px-3 rounded-md font-label-action text-[11px] uppercase tracking-wider transition-all ${tab === 'join'
-                      ? 'bg-gradient-to-b from-primary to-primary-container text-on-primary font-bold shadow'
-                      : 'text-on-surface-variant hover:text-primary'
+                    ? 'bg-gradient-to-b from-primary to-primary-container text-on-primary font-bold shadow'
+                    : 'text-on-surface-variant hover:text-primary'
                     }`}
                 >
                   Join With Code

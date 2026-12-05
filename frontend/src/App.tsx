@@ -23,6 +23,7 @@ import { ModeSelectionOverlay } from './components/modes/ModeSelectionOverlay';
 import { ModeAnnouncementPopup } from './components/modes/ModeAnnouncementPopup';
 import { LobbyFlow } from './components/lobby/LobbyFlow';
 import { ToastStack } from './components/shared/Toast';
+import { CursorBackgroundGlow } from './components/shared/CursorBackgroundGlow';
 import { preloadDeckAssets } from './components/table/PlayingCard';
 
 function ScreenEdgePulse() {
@@ -33,8 +34,8 @@ function ScreenEdgePulse() {
 
   const isMyTimedTurn = Boolean(
     session &&
-      timerTargetPlayerId === session.playerId &&
-      (timerKind === 'turn' || timerKind === 'blackjack_hit' || timerKind === 'mode_select')
+    timerTargetPlayerId === session.playerId &&
+    (timerKind === 'turn' || timerKind === 'blackjack_hit' || timerKind === 'mode_select')
   );
   if (!isMyTimedTurn || isPaused || secondsLeft <= 0 || secondsLeft > 5) {
     return null;
@@ -56,53 +57,51 @@ export function App() {
     wsClient.connect();
   }, []);
 
-  if (!room || pendingStatus === 'pending') {
-    return (
-      <>
-        <ToastStack />
-        <LobbyFlow />
-      </>
-    );
-  }
-
   return (
-    <div className="min-h-screen bg-surface-container-lowest text-on-surface select-none">
+    <div className="relative min-h-screen bg-surface-container-lowest text-on-surface select-none">
+      <CursorBackgroundGlow className="z-[1]" />
       <ToastStack />
-      <Header />
+      {!room || pendingStatus === 'pending' ? (
+        <LobbyFlow />
+      ) : (
+        <>
+          <Header />
 
-      <main className="w-full pt-12 bg-surface-container-lowest h-screen overflow-hidden">
-        <div
-          className="flex flex-col w-full select-none overflow-hidden relative"
-          style={{ height: 'calc(100vh - 48px)' }}
-        >
-          {/* Ambient Luxury Vignette */}
-          <div className="absolute inset-0 pointer-events-none bg-[radial-gradient(circle_at_50%_45%,_rgba(39,78,64,0.12)_0%,_rgba(11,14,19,0.95)_75%)]" />
+          <main className="relative z-10 w-full pt-12 h-screen overflow-hidden">
+            <div
+              className="flex flex-col w-full select-none overflow-hidden relative"
+              style={{ height: 'calc(100vh - 48px)' }}
+            >
+              {/* Ambient Luxury Vignette (transparent outer fade so root backdrop + cursor glow shine through) */}
+              <div className="absolute inset-0 pointer-events-none bg-[radial-gradient(circle_at_50%_45%,_rgba(39,78,64,0.12)_0%,_transparent_75%)]" />
 
-          {/* Table Canvas Arena — reserves top clearance for top seats and bottom clearance for Hero/HUD & mobile console */}
-          <div className="relative w-full h-full flex items-center justify-center pt-4 md:pt-12 pb-44 md:pb-24 px-4 md:px-16">
-            <OvalTable>
-              <SeatLayout />
-              <HeroZone />
-            </OvalTable>
+              {/* Table Canvas Arena — reserves top clearance for top seats and bottom clearance for Hero/HUD & mobile console */}
+              <div className="relative z-10 w-full h-full flex items-center justify-center pt-4 md:pt-12 pb-44 md:pb-24 px-4 md:px-16">
+                <OvalTable>
+                  <SeatLayout />
+                  <HeroZone />
+                </OvalTable>
 
-            <ChipFlightLayer />
-            <RabbitHuntVote />
-            <ModesGuideModal />
-            <PreActionBar />
-            <ActionConsole />
-            <DealerLogDrawer />
-          </div>
-        </div>
-      </main>
+                <ChipFlightLayer />
+                <RabbitHuntVote />
+                <ModesGuideModal />
+                <PreActionBar />
+                <ActionConsole />
+                <DealerLogDrawer />
+              </div>
+            </div>
+          </main>
 
-      <ScreenEdgePulse />
-      <PauseOverlay />
-      <ModeSelectionOverlay />
-      <ModeAnnouncementPopup />
-      <HostDrawer />
-      <RebuyModal />
-      <BalanceProposalModal />
-      <SessionLedgerModal />
+          <ScreenEdgePulse />
+          <PauseOverlay />
+          <ModeSelectionOverlay />
+          <ModeAnnouncementPopup />
+          <HostDrawer />
+          <RebuyModal />
+          <BalanceProposalModal />
+          <SessionLedgerModal />
+        </>
+      )}
     </div>
   );
 }
