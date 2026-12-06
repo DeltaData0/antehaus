@@ -4,6 +4,12 @@ import { PotDisplay } from './PotDisplay';
 import { useGameStore } from '../../store/useGameStore';
 
 const SLOT_LABELS = ['FLOP', 'FLOP', 'FLOP', 'TURN', 'RIVER'];
+const KILL_RANK_LABELS: Record<number, string> = {
+  11: 'J',
+  12: 'Q',
+  13: 'K',
+  14: 'A',
+};
 
 export function CommunityBoard() {
   const room = useGameStore((s) => s.room);
@@ -49,7 +55,24 @@ export function CommunityBoard() {
         boards.length >= 3 ? 'gap-0.5' : 'gap-1 md:gap-space-sm'
       }`}
     >
-      <PotDisplay potTotal={potTotal} sidePots={sidePots} compact={boards.length >= 3} />
+      <div className="flex items-center gap-2 flex-wrap justify-center">
+        <PotDisplay potTotal={potTotal} sidePots={sidePots} compact={boards.length >= 3} />
+        {hand?.kill_rank != null && (
+          <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-surface-container-lowest/90 border border-primary/55 shadow-[0_0_12px_rgba(242,202,80,0.22)]">
+            <span className="font-label-fine text-[8px] md:text-[9px] uppercase tracking-wider text-on-surface-variant">
+              Kill Card
+            </span>
+            <span className="font-display text-xs md:text-sm font-bold text-primary leading-none">
+              {KILL_RANK_LABELS[hand.kill_rank] ?? String(hand.kill_rank)}
+            </span>
+          </div>
+        )}
+        {hand?.phase === 'roulette_reveal' && (
+          <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-primary/15 border border-primary/50 font-label-fine text-[8px] md:text-[9px] uppercase tracking-wider text-primary font-bold animate-pulse">
+            Roulette Flop...
+          </span>
+        )}
+      </div>
 
       {!hideCommunitySlots && (
         <div

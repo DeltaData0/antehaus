@@ -44,8 +44,34 @@ class HandState:
     reveal_stage_index: int = 0
     blackjack_queue: list[str] = field(default_factory=list)
     blackjack_active_id: Optional[str] = None
+    kill_rank: Optional[int] = None
+    roulette_suits: dict[str, str] = field(default_factory=dict)
+    roulette_votes_revealed: bool = False
+    roulette_pending_flop: list[Card] = field(default_factory=list)
+    roulette_revealed_count: int = 0
+    roulette_results: Optional[dict[str, dict[str, Any]]] = None
 
 _sys_rand = secrets.SystemRandom()
+_SUIT_SYMBOLS = {"s": "♠", "h": "♥", "d": "♦", "c": "♣"}
+_RANK_LABELS = {11: "J", 12: "Q", 13: "K", 14: "A"}
+
+
+def _rank_label(rank: int) -> str:
+    return _RANK_LABELS.get(rank, str(rank))
+
+
+def _split_even_with_odd_chips(
+    total: int, winners: list[Player], dealer_seat: int, max_players: int
+) -> dict[str, int]:
+    """Divide `total` across `winners`, awarding remainder chips clockwise left of dealer."""
+    if not winners or total <= 0:
+        return {w.player_id: 0 for w in winners}
+    ordered = ordered_seats_from(winners, dealer_seat, max_players)
+    base, rem = divmod(total, len(ordered))
+    payouts = {w.player_id: base for w in ordered}
+    for i in range(rem):
+        payouts[ordered[i].player_id] += 1
+    return payouts
 
 
 EmitPlayerFn = Callable[[str, str, dict[str, Any], Optional[int]], Awaitable[None]]
@@ -61,6 +87,7 @@ class GameOrchestrator:
         runout_delay_s: float = 0.45,
         announce_delay_ms: Optional[int] = None,
         reveal_delay_ms: Optional[int] = None,
+        roulette_step_ms: Optional[int] = None,
     ) -> None:
         self.room_manager = room_manager
         self.emit_to_player = emit_to_player
@@ -74,6 +101,11 @@ class GameOrchestrator:
             (5000 if runout_delay_s > 0 else 0)
             if reveal_delay_ms is None
             else max(0, int(reveal_delay_ms))
+        )
+        self.roulette_step_ms = (
+            (1500 if runout_delay_s > 0 else 0)
+            if roulette_step_ms is None
+            else max(0, int(roulette_step_ms))
         )
 
     def _next_seq(self, room: Room) -> int:
@@ -136,6 +168,9 @@ class GameOrchestrator:
                 reveal_cards=(p.player_id in revealed_pids),
                 is_self=(p.player_id == viewer_id),
             )
+            if hand is not None and p.chosen_suit is not None:
+                if hand.roulette_votes_revealed or p.player_id == viewer_id:
+                    p_dict["chosen_suit"] = p.chosen_suit
             if is_staged_reveal and hand and p.player_id != viewer_id and p.player_id in revealed_pids:
                 if hand.mode_name in (
                     "pokerpatti",
@@ -239,6 +274,18 @@ class GameOrchestrator:
                 "active_player_id": active_pid,
                 "turn_info": turn_info,
                 "blackjack_info": blackjack_info,
+                "kill_rank": hand.kill_rank,
+                "roulette_info": (
+                    {
+                        "my_suit": hand.roulette_suits.get(viewer_id),
+                        "votes_revealed": hand.roulette_votes_revealed,
+                        "votes": dict(hand.roulette_suits) if hand.roulette_votes_revealed else {},
+                        "revealed_count": hand.roulette_revealed_count,
+                        "results": hand.roulette_results,
+                    }
+                    if hand.mode_name == "roulette_flop"
+                    else None
+                ),
                 "hero_hint": hero_hint,
                 "showdown_result": projected_showdown,
                 "reveal_stage_index": stage_idx if is_staged_reveal else None,
@@ -266,6 +313,7 @@ class GameOrchestrator:
             "available_modes": list_game_modes(),
             "mode_categories": list_categories(),
             "mode_selection": room.pending_mode_selection,
+            "kill_selection": room.pending_kill_selection,
         }
 
         if viewer_id == room.host_id:
@@ -324,12 +372,15 @@ class GameOrchestrator:
             RoomStatus.PAUSED,
             RoomStatus.MODE_SELECT,
             RoomStatus.MODE_ANNOUNCE,
+            RoomStatus.KILL_CARD_SELECT,
         ):
             return False, "A hand or mode selection is already in progress"
 
         room.timer_controller.cancel()
         self.room_manager.finalize_hand_and_promote_staged(room)
         room.pending_mode_selection = None
+        room.pending_kill_selection = None
+        room.selected_kill_rank = None
 
         eligible = self._eligible_players_for_hand(room)
         if len(eligible) < 2:
@@ -545,18 +596,17 @@ class GameOrchestrator:
             await self.broadcast_room_state(room)
             return True, ""
 
-        return await self._deal_hand_after_announce(room)
+        return await self._maybe_prompt_kill_card(room)
 
     async def _on_announce_complete(self, room_id: str) -> None:
         room = self.room_manager.get_room(room_id)
         if not room or room.status != RoomStatus.MODE_ANNOUNCE:
             return
-        await self._deal_hand_after_announce(room)
+        await self._maybe_prompt_kill_card(room)
 
-    async def _deal_hand_after_announce(self, room: Room) -> tuple[bool, str]:
+    async def _maybe_prompt_kill_card(self, room: Room) -> tuple[bool, str]:
         room.timer_controller.cancel()
         room.pending_mode_selection = None
-
         eligible = self._eligible_players_for_hand(room)
         if len(eligible) < 2:
             room.status = RoomStatus.WAITING
@@ -564,8 +614,80 @@ class GameOrchestrator:
             return False, "Need at least 2 funded seated players to start a hand"
 
         mode: GameMode = get_game_mode(room.game_mode)
+        if mode.name == "kill_card" and room.selected_kill_rank is None:
+            dealer = self._next_dealer_player(room, eligible)
+            room.dealer_seat = dealer.seat_index or 0
+            room.status = RoomStatus.KILL_CARD_SELECT
+            room.pending_kill_selection = {
+                "dealer_id": dealer.player_id,
+                "dealer_name": dealer.display_name,
+                "ranks": list(range(2, 15)),
+            }
+            duration_ms = room.settings.mode_select_seconds * 1000
+            room.timer_controller.start_timer(
+                TimerKind.KILL_CARD_SELECT,
+                duration_ms,
+                self._on_kill_card_timeout,
+                room.room_id,
+                target_player_id=dealer.player_id,
+            )
+            await self.broadcast_event(
+                room,
+                "hand:kill_card_select",
+                {"dealer_id": dealer.player_id, "dealer_name": dealer.display_name, "timer_ms": duration_ms},
+            )
+            await self.broadcast_room_state(room)
+            return True, ""
+
+        return await self._deal_hand_after_announce(room)
+
+    async def handle_kill_card_selection(
+        self, room: Room, player_id: str, rank: Any
+    ) -> tuple[bool, str]:
+        if room.status != RoomStatus.KILL_CARD_SELECT or not room.pending_kill_selection:
+            return False, "Not currently selecting a Kill Card"
+        if room.pending_kill_selection.get("dealer_id") != player_id:
+            return False, "Only the Dealer can choose the Kill Card"
+        try:
+            clean_rank = int(rank)
+        except (TypeError, ValueError):
+            return False, "Invalid card rank"
+        if clean_rank < 2 or clean_rank > 14:
+            return False, "Kill Card rank must be between 2 and Ace"
+
+        room.timer_controller.cancel()
+        room.selected_kill_rank = clean_rank
+        dealer_name = room.pending_kill_selection.get("dealer_name", "Dealer")
+        room.pending_kill_selection = None
+        room.add_log(f"Dealer {dealer_name} picked {_rank_label(clean_rank)} as the Kill Card!")
+        return await self._deal_hand_after_announce(room)
+
+    async def _on_kill_card_timeout(self, room_id: str) -> None:
+        room = self.room_manager.get_room(room_id)
+        if not room or room.status != RoomStatus.KILL_CARD_SELECT or not room.pending_kill_selection:
+            return
+        clean_rank = _sys_rand.randint(2, 14)
+        room.selected_kill_rank = clean_rank
+        room.pending_kill_selection = None
+        room.add_log(f"Kill Card timed out -> {_rank_label(clean_rank)} selected.")
+        await self._deal_hand_after_announce(room)
+
+    async def _deal_hand_after_announce(self, room: Room) -> tuple[bool, str]:
+        room.timer_controller.cancel()
+        room.pending_mode_selection = None
+        room.pending_kill_selection = None
+
+        eligible = self._eligible_players_for_hand(room)
+        if len(eligible) < 2:
+            room.selected_kill_rank = None
+            room.status = RoomStatus.WAITING
+            await self.broadcast_room_state(room)
+            return False, "Need at least 2 funded seated players to start a hand"
+
+        mode: GameMode = get_game_mode(room.game_mode)
         can_start, start_err = mode.validate_can_start(len(eligible))
         if not can_start:
+            room.selected_kill_rank = None
             room.status = RoomStatus.WAITING
             await self.broadcast_room_state(room)
             return False, start_err
@@ -575,8 +697,11 @@ class GameOrchestrator:
         for p in room.seated_players():
             p.reset_for_new_hand()
 
-        # Advance dealer button clockwise among eligible seated players
-        room.dealer_seat = self._next_dealer_player(room, eligible).seat_index or 0
+        # Preserve dealer button if Kill Card pre-selection already assigned this hand's dealer
+        if room.selected_kill_rank is None:
+            room.dealer_seat = self._next_dealer_player(room, eligible).seat_index or 0
+        kill_rank = room.selected_kill_rank
+        room.selected_kill_rank = None
 
         deck = mode.build_deck(room.settings)
         mode.deal_hole_cards(eligible, deck)
@@ -590,6 +715,7 @@ class GameOrchestrator:
             participant_ids=[p.player_id for p in eligible],
             round_index=0,
             phase=first_round,
+            kill_rank=kill_rank,
         )
         room.hand_state = hand
         room.status = RoomStatus.PLAYING
@@ -798,6 +924,9 @@ class GameOrchestrator:
         if phase_name == "blackjack_hit":
             await self._start_blackjack_hit_phase(room, mode)
             return
+        if phase_name == "roulette_suit":
+            await self._start_roulette_suit_phase(room, mode)
+            return
         hand = room.hand_state
         assert hand is not None
         hand.betting = None
@@ -870,6 +999,361 @@ class GameOrchestrator:
         hand.blackjack_active_id = None
         room.timer_controller.cancel()
         await self._advance_to_next_street_or_showdown(room, mode)
+
+    async def _start_roulette_suit_phase(self, room: Room, mode: GameMode) -> None:
+        hand = room.hand_state
+        assert hand is not None
+        hand.betting = None
+        participants = self._hand_participants(room)
+        active = [p for p in participants if p.status in (PlayerStatus.SEATED, PlayerStatus.ALL_IN)]
+        for p in active:
+            p.has_acted_intermediate = False
+            p.chosen_suit = None
+        hand.roulette_suits = {}
+        hand.roulette_votes_revealed = False
+        hand.roulette_pending_flop = []
+        hand.roulette_revealed_count = 0
+        hand.roulette_results = None
+        hand.phase = "roulette_suit"
+
+        duration_ms = mode.get_intermediate_timer_seconds(room.settings) * 1000
+        room.timer_controller.start_timer(
+            TimerKind.ROULETTE_SUIT,
+            duration_ms,
+            self._on_roulette_suit_timeout,
+            room.room_id,
+        )
+        await self.broadcast_event(
+            room,
+            "hand:phase",
+            {"phase": "roulette_suit", "timer_ms": duration_ms},
+        )
+        await self.broadcast_room_state(room)
+
+    async def handle_roulette_suit(
+        self, room: Room, player_id: str, suit: str
+    ) -> tuple[bool, str]:
+        if room.status != RoomStatus.PLAYING or not room.hand_state:
+            return False, "No active hand"
+        hand = room.hand_state
+        if hand.phase != "roulette_suit":
+            return False, "Not in Roulette Suit selection phase"
+        if player_id not in hand.participant_ids:
+            return False, "Not in this hand"
+        player = room.players.get(player_id)
+        if not player or player.status not in (PlayerStatus.SEATED, PlayerStatus.ALL_IN):
+            return False, "Cannot pick a suit right now"
+        if player.has_acted_intermediate:
+            return False, "You already locked in a suit"
+
+        clean_suit = suit.strip().lower()
+        if clean_suit not in _SUIT_SYMBOLS:
+            return False, "Invalid suit choice"
+
+        hand.roulette_suits[player_id] = clean_suit
+        player.chosen_suit = clean_suit
+        player.has_acted_intermediate = True
+
+        participants = self._hand_participants(room)
+        waiting = [
+            p
+            for p in participants
+            if p.status in (PlayerStatus.SEATED, PlayerStatus.ALL_IN) and not p.has_acted_intermediate
+        ]
+        if not waiting:
+            room.timer_controller.cancel()
+            await self._begin_roulette_flop_reveal(room, get_game_mode(hand.mode_name))
+        else:
+            await self.broadcast_room_state(room)
+        return True, ""
+
+    async def _on_roulette_suit_timeout(self, room_id: str) -> None:
+        room = self.room_manager.get_room(room_id)
+        if not room or room.status != RoomStatus.PLAYING or not room.hand_state:
+            return
+        hand = room.hand_state
+        if hand.phase != "roulette_suit":
+            return
+        for p in self._hand_participants(room):
+            if p.status in (PlayerStatus.SEATED, PlayerStatus.ALL_IN) and not p.has_acted_intermediate:
+                pick = _sys_rand.choice(["s", "h", "d", "c"])
+                hand.roulette_suits[p.player_id] = pick
+                p.chosen_suit = pick
+                p.has_acted_intermediate = True
+                room.add_log(f"{p.display_name} timed out -> Auto-picked {_SUIT_SYMBOLS[pick]}.")
+        await self._begin_roulette_flop_reveal(room, get_game_mode(hand.mode_name))
+
+    async def _begin_roulette_flop_reveal(self, room: Room, mode: GameMode) -> None:
+        hand = room.hand_state
+        assert hand is not None
+        flop_cards = mode.deal_community(hand.deck, "flop")
+        hand.roulette_pending_flop = flop_cards
+        hand.roulette_revealed_count = 0
+        hand.roulette_votes_revealed = True
+        hand.phase = "roulette_reveal"
+
+        summary = ", ".join(
+            f"{room.players[pid].display_name}: {_SUIT_SYMBOLS.get(s, s)}"
+            for pid, s in hand.roulette_suits.items()
+            if pid in room.players
+        )
+        if summary:
+            room.add_log(f"Roulette suits locked: {summary}.")
+
+        await self.broadcast_event(
+            room,
+            "hand:roulette_votes",
+            {"votes": dict(hand.roulette_suits), "step_ms": self.roulette_step_ms},
+        )
+
+        if self.roulette_step_ms <= 0:
+            hand.community_cards.extend(flop_cards)
+            hand.community_boards = [list(hand.community_cards)]
+            hand.roulette_revealed_count = len(flop_cards)
+            await self._resolve_roulette_flop(room, mode)
+            return
+
+        room.timer_controller.start_timer(
+            TimerKind.ROULETTE_REVEAL,
+            self.roulette_step_ms,
+            self._on_roulette_reveal_step,
+            room.room_id,
+        )
+        await self.broadcast_room_state(room)
+
+    async def _on_roulette_reveal_step(self, room_id: str) -> None:
+        room = self.room_manager.get_room(room_id)
+        if not room or room.status != RoomStatus.PLAYING or not room.hand_state:
+            return
+        hand = room.hand_state
+        if hand.phase != "roulette_reveal":
+            return
+
+        if hand.roulette_revealed_count < len(hand.roulette_pending_flop):
+            card = hand.roulette_pending_flop[hand.roulette_revealed_count]
+            hand.community_cards.append(card)
+            hand.community_boards = [list(hand.community_cards)]
+            hand.roulette_revealed_count += 1
+            room.add_log(f"Flop card {hand.roulette_revealed_count}/3: {card.label}.")
+            room.timer_controller.start_timer(
+                TimerKind.ROULETTE_REVEAL,
+                self.roulette_step_ms,
+                self._on_roulette_reveal_step,
+                room.room_id,
+            )
+            await self.broadcast_event(
+                room,
+                "hand:roulette_card",
+                {
+                    "card": card.to_dict(),
+                    "card_index": hand.roulette_revealed_count - 1,
+                    "step_ms": self.roulette_step_ms,
+                },
+            )
+            await self.broadcast_room_state(room)
+            return
+
+        await self._resolve_roulette_flop(room, get_game_mode(hand.mode_name))
+
+    async def _conclude_roulette_special_pot(
+        self,
+        room: Room,
+        winners: list[Player],
+        pot_name: str,
+        winning_desc: str,
+        reveal_winners: bool = True,
+    ) -> None:
+        hand = room.hand_state
+        assert hand is not None
+        room.timer_controller.cancel()
+        hand.betting = None
+        hand.phase = "showdown"
+
+        participants = self._hand_participants(room)
+        total_pot = sum(p.total_hand_bet for p in participants) + sum(hand.dead_contributions.values())
+        payouts = _split_even_with_odd_chips(
+            total_pot, winners, room.dealer_seat, room.settings.max_players
+        )
+        for pid, amt in payouts.items():
+            if pid in room.players:
+                room.players[pid].stack += amt
+
+        revealed_hands: dict[str, Any] = {}
+        if reveal_winners:
+            for w in winners:
+                revealed_hands[w.player_id] = {
+                    "cards": [c.to_dict() for c in w.hole_cards],
+                    "holdem_desc": winning_desc,
+                }
+
+        winner_ids = [w.player_id for w in winners]
+        room.last_winner_ids = winner_ids
+        result = {
+            "mode": hand.mode_name,
+            "pot_results": [
+                {
+                    "pot_index": 0,
+                    "name": pot_name,
+                    "amount": total_pot,
+                    "winners": winner_ids,
+                    "payouts": payouts,
+                    "winning_desc": winning_desc,
+                }
+            ],
+            "total_payouts": payouts,
+            "winners": winner_ids,
+            "revealed_hands": revealed_hands,
+        }
+        hand.showdown_result = result
+        await self.broadcast_event(room, "hand:showdown", result)
+        busted = self.room_manager.finalize_hand_and_promote_staged(room)
+        room.status = RoomStatus.BETWEEN_HANDS
+        await self.broadcast_event(
+            room,
+            "hand:end",
+            {
+                "hand_number": room.hand_number,
+                "next_dealer": room.dealer_seat,
+                "busted_players": busted,
+            },
+        )
+        await self.broadcast_room_state(room)
+
+    async def _resolve_roulette_flop(self, room: Room, mode: GameMode) -> None:
+        hand = room.hand_state
+        assert hand is not None
+        room.timer_controller.cancel()
+
+        flop_cards = list(hand.community_cards[:3])
+        suit_players = [room.players[pid] for pid in hand.roulette_suits if pid in room.players]
+        bb = room.settings.big_blind
+        matches_by_pid = {
+            p.player_id: sum(1 for c in flop_cards if c.suit == hand.roulette_suits[p.player_id])
+            for p in suit_players
+        }
+
+        summary: dict[str, dict[str, Any]] = {}
+        for p in suit_players:
+            pid = p.player_id
+            m = matches_by_pid[pid]
+            suit_picked = hand.roulette_suits[pid]
+            if m == 0:
+                pen = min(p.stack, bb)
+                p.stack -= pen
+                p.total_hand_bet += pen
+                summary[pid] = {
+                    "suit": suit_picked,
+                    "matches": 0,
+                    "outcome": "fold_penalty",
+                    "pot_paid": pen,
+                    "bounty_delta": 0,
+                }
+            else:
+                summary[pid] = {
+                    "suit": suit_picked,
+                    "matches": m,
+                    "outcome": "safe" if m == 1 else ("bounty_win" if m == 2 else "flush_win"),
+                    "pot_paid": 0,
+                    "bounty_delta": 0,
+                }
+
+        flush_winners = [p for p in suit_players if matches_by_pid[p.player_id] == 3]
+        if flush_winners:
+            hand.roulette_results = summary
+            suit_sym = _SUIT_SYMBOLS.get(hand.roulette_suits[flush_winners[0].player_id], "")
+            names = ", ".join(w.display_name for w in flush_winners)
+            room.add_log(f"Roulette Flop 3-Suit Flush ({suit_sym})! {names} won the pot!")
+            await self.broadcast_event(
+                room,
+                "hand:roulette_resolved",
+                {"results": summary, "flop": [c.to_dict() for c in flop_cards]},
+            )
+            await self._conclude_roulette_special_pot(
+                room,
+                flush_winners,
+                f"3-Suit Flush ({suit_sym})",
+                f"Roulette Flop 3-Suit {suit_sym}",
+                reveal_winners=True,
+            )
+            return
+
+        # 0 matches -> autofold; 1 match -> safe (free); 2 matches -> 1BB bounty from other suit pickers
+        for p in suit_players:
+            if matches_by_pid[p.player_id] == 0:
+                p.status = PlayerStatus.FOLDED
+                room.add_log(
+                    f"{p.display_name} missed ({_SUIT_SYMBOLS[hand.roulette_suits[p.player_id]]}) -> Paid ${summary[p.player_id]['pot_paid']:,} and folded."
+                )
+
+        two_winners = [p for p in suit_players if matches_by_pid[p.player_id] == 2]
+        if two_winners:
+            two_ids = {w.player_id for w in two_winners}
+            payers = [p for p in suit_players if p.player_id not in two_ids]
+            bounty_pool = 0
+            for payer in payers:
+                paid = min(payer.stack, bb)
+                payer.stack -= paid
+                bounty_pool += paid
+                summary[payer.player_id]["bounty_delta"] -= paid
+            shares = _split_even_with_odd_chips(
+                bounty_pool, two_winners, room.dealer_seat, room.settings.max_players
+            )
+            for w in two_winners:
+                share = shares.get(w.player_id, 0)
+                w.stack += share
+                summary[w.player_id]["bounty_delta"] += share
+                room.add_log(
+                    f"{w.display_name} hit 2x {_SUIT_SYMBOLS[hand.roulette_suits[w.player_id]]} on Flop! Collected ${share:,} bounty."
+                )
+
+        hand.roulette_results = summary
+        await self.broadcast_event(
+            room,
+            "hand:roulette_resolved",
+            {"results": summary, "flop": [c.to_dict() for c in flop_cards]},
+        )
+
+        participants = self._hand_participants(room)
+        non_folded = [
+            p for p in participants if p.status in (PlayerStatus.SEATED, PlayerStatus.ALL_IN)
+        ]
+        if len(non_folded) == 1:
+            await self._resolve_uncontested_win(room, non_folded[0])
+            return
+        if len(non_folded) == 0:
+            room.add_log("All players missed Roulette Flop -> Splitting pot among suit pickers.")
+            await self._conclude_roulette_special_pot(
+                room,
+                suit_players,
+                "All Missed Split Pot",
+                "Everyone missed Roulette Flop",
+                reveal_winners=False,
+            )
+            return
+
+        # Advance straight to Flop betting (flop cards already dealt onto community_cards)
+        for p in participants:
+            p.current_bet = 0
+            p.acted_at_raise_seq = -1
+        hand.round_index = 1
+        hand.phase = "flop"
+        hand.betting = BettingState(
+            round_name="flop",
+            big_blind=room.settings.big_blind,
+            current_bet=0,
+            last_full_raise_delta=room.settings.big_blind,
+            last_full_raise_seq=0,
+        )
+        await self.broadcast_event(
+            room,
+            "hand:street",
+            {
+                "street": "flop",
+                "new_cards": [c.to_dict() for c in flop_cards],
+                "pot_total": self._hand_pot_total(room),
+            },
+        )
+        await self._advance_betting_or_street(room)
 
     def _collect_blackjack_21_bounty(self, room: Room, winner: Player) -> int:
         """Every hand participant (even folded or busted) pays BB directly to a player scoring 21."""
@@ -1346,6 +1830,57 @@ class GameOrchestrator:
             return
         await self._conclude_showdown(room)
 
+    async def _apply_kill_card_bounties(
+        self,
+        room: Room,
+        hand: HandState,
+        winner_ids: list[str],
+        reveal_on_win: bool = False,
+    ) -> None:
+        """Pay 1 BB per hand participant to any pot winner holding `hand.kill_rank`."""
+        if hand.kill_rank is None:
+            return
+        bb = room.settings.big_blind
+        r_label = _rank_label(hand.kill_rank)
+        participants = self._hand_participants(room)
+
+        for pid in winner_ids:
+            winner = room.players.get(pid)
+            if not winner or not any(c.rank == hand.kill_rank for c in winner.hole_cards):
+                continue
+
+            total_bounty = 0
+            for other in participants:
+                if other.player_id == pid:
+                    continue
+                paid = min(other.stack, bb)
+                other.stack -= paid
+                total_bounty += paid
+            winner.stack += total_bounty
+
+            if reveal_on_win and hand.showdown_result is not None:
+                revealed = hand.showdown_result.setdefault("revealed_hands", {})
+                if pid not in revealed:
+                    revealed[pid] = {
+                        "cards": [c.to_dict() for c in winner.hole_cards],
+                        "holdem_desc": f"Kill Card {r_label}!",
+                    }
+
+            room.add_log(
+                f"Kill Card Bounty! {winner.display_name} held {r_label} and collected ${total_bounty:,} (${bb}/player)."
+            )
+            await self.broadcast_event(
+                room,
+                "hand:kill_card_bounty",
+                {
+                    "player_id": pid,
+                    "display_name": winner.display_name,
+                    "rank": hand.kill_rank,
+                    "rank_label": r_label,
+                    "bounty_total": total_bounty,
+                },
+            )
+
     async def _conclude_showdown(self, room: Room) -> None:
         hand = room.hand_state
         assert hand is not None and hand.showdown_result is not None
@@ -1358,6 +1893,10 @@ class GameOrchestrator:
             if pid in room.players:
                 room.players[pid].stack += payout
                 room.add_log(f"{room.players[pid].display_name} won ${payout:,} at showdown.")
+
+        await self._apply_kill_card_bounties(
+            room, hand, list(result.get("winners", [])), reveal_on_win=False
+        )
 
         await self.broadcast_event(room, "hand:showdown", result)
         busted = self.room_manager.finalize_hand_and_promote_staged(room)
@@ -1404,6 +1943,9 @@ class GameOrchestrator:
             "revealed_hands": {},
         }
         hand.showdown_result = result
+        await self._apply_kill_card_bounties(
+            room, hand, [winner.player_id], reveal_on_win=True
+        )
         await self.broadcast_event(room, "hand:showdown", result)
 
         # Save remaining board count before finalize resets hand_state? Keep hand_state for rabbit display!
@@ -1519,6 +2061,7 @@ class GameOrchestrator:
             RoomStatus.RABBIT_VOTE,
             RoomStatus.MODE_SELECT,
             RoomStatus.MODE_ANNOUNCE,
+            RoomStatus.KILL_CARD_SELECT,
         ):
             return False, "Can only pause during an active hand or vote"
 
@@ -1643,7 +2186,7 @@ class GameOrchestrator:
                 if was_active_turn or len(non_folded) <= 1:
                     await self._advance_betting_or_street(room)
                     return True, ""
-            elif room.hand_state.phase in ("discard", "partition", "draw"):
+            elif room.hand_state.phase in ("discard", "partition", "draw", "roulette_suit"):
                 participants = self._hand_participants(room)
                 waiting = [
                     p
@@ -1653,9 +2196,11 @@ class GameOrchestrator:
                 ]
                 if not waiting:
                     room.timer_controller.cancel()
-                    await self._advance_to_next_street_or_showdown(
-                        room, get_game_mode(room.hand_state.mode_name)
-                    )
+                    mode_obj = get_game_mode(room.hand_state.mode_name)
+                    if room.hand_state.phase == "roulette_suit":
+                        await self._begin_roulette_flop_reveal(room, mode_obj)
+                    else:
+                        await self._advance_to_next_street_or_showdown(room, mode_obj)
                     return True, ""
 
         await self.broadcast_room_state(room)

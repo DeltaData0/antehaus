@@ -23,6 +23,7 @@ class RoomStatus(str, Enum):
     BETWEEN_HANDS = "between_hands"
     MODE_SELECT = "mode_select"
     MODE_ANNOUNCE = "mode_announce"
+    KILL_CARD_SELECT = "kill_card_select"
 
 
 VALID_SELECTION_POLICIES = {"host", "random", "dealer", "winner", "polling"}
@@ -131,6 +132,7 @@ class Player:
     split_hands: list[list[Card]] = field(default_factory=list)
     has_acted_intermediate: bool = False
     acted_at_raise_seq: int = -1
+    chosen_suit: Optional[str] = None
 
     def reset_for_new_hand(self) -> None:
         self.hole_cards = []
@@ -142,6 +144,7 @@ class Player:
         self.split_hands = []
         self.has_acted_intermediate = False
         self.acted_at_raise_seq = -1
+        self.chosen_suit = None
 
     def to_public_dict(self, reveal_cards: bool = False, is_self: bool = False) -> dict:
         data: dict[str, Any] = {
@@ -190,6 +193,8 @@ class Room:
     last_bb_seat: Optional[int] = None
     last_winner_ids: list[str] = field(default_factory=list)
     pending_mode_selection: Optional[dict[str, Any]] = None
+    pending_kill_selection: Optional[dict[str, Any]] = None
+    selected_kill_rank: Optional[int] = None
     hand_number: int = 0
     dealer_seat: int = -1
     hand_state: Optional[Any] = None
@@ -204,6 +209,7 @@ class Room:
             RoomStatus.RABBIT_VOTE,
             RoomStatus.MODE_SELECT,
             RoomStatus.MODE_ANNOUNCE,
+            RoomStatus.KILL_CARD_SELECT,
         )
 
     def seated_players(self) -> list[Player]:

@@ -5,6 +5,7 @@ import { MaterialIcon } from '../shared/MaterialIcon';
 import { DiscardTray } from '../modes/DiscardTray';
 import { DrawTray } from '../modes/DrawTray';
 import { BlackjackHitTray } from '../modes/BlackjackHitTray';
+import { RouletteSuitTray } from '../modes/RouletteSuitTray';
 import { PartitionTray } from '../modes/PartitionTray';
 import { Partition321Tray } from '../modes/Partition321Tray';
 import { TimerRing } from '../seats/TimerRing';
@@ -47,8 +48,13 @@ export function HeroZone() {
   const showBlackjackHitTray = Boolean(
     phase === 'blackjack_hit' && isMyTurn && inHand && hand?.blackjack_info
   );
+  const showRouletteTray = Boolean(phase === 'roulette_suit' && inHand);
   const isPickingTray =
-    showDiscardTray || showPartitionTray || showDrawTray || showBlackjackHitTray;
+    showDiscardTray ||
+    showPartitionTray ||
+    showDrawTray ||
+    showBlackjackHitTray ||
+    showRouletteTray;
 
   const isPostRound = room.status === 'between_hands' || room.status === 'rabbit_vote';
   const alreadyRevealed = Boolean(hand?.showdown_result?.revealed_hands?.[me.player_id]);
@@ -162,6 +168,8 @@ export function HeroZone() {
         <DrawTray cards={myCards} />
       ) : showBlackjackHitTray && hand?.blackjack_info ? (
         <BlackjackHitTray cards={myCards} info={hand.blackjack_info} />
+      ) : showRouletteTray ? (
+        <RouletteSuitTray lockedSuit={me.chosen_suit ?? null} />
       ) : (
         <>
           {/* Fanned Poker / Hole Cards above the pillbox */}
@@ -251,6 +259,20 @@ export function HeroZone() {
             }`}
           >
             {heroActionBadge.label}
+          </span>
+        )}
+        {me.chosen_suit && hand?.mode === 'roulette_flop' && (
+          <span
+            className={`absolute -top-2.5 left-2 px-1.5 py-0.5 rounded-full font-label-fine text-[9px] font-bold shadow border bg-surface-container-lowest border-primary/45 ${
+              me.chosen_suit === 'h' || me.chosen_suit === 'd'
+                ? 'text-[#ff7878]'
+                : me.chosen_suit === 'c'
+                  ? 'text-secondary'
+                  : 'text-primary'
+            }`}
+            title="Your Roulette Suit"
+          >
+            {me.chosen_suit === 's' ? '♠' : me.chosen_suit === 'h' ? '♥' : me.chosen_suit === 'd' ? '♦' : '♣'}
           </span>
         )}
         <div className="relative">

@@ -250,6 +250,31 @@ export function SeatPod({
           </span>
         )}
 
+        {hand?.mode === 'roulette_flop' && player.chosen_suit ? (
+          <span
+            className={`absolute -top-2.5 left-1.5 z-20 px-1.5 py-0.5 rounded-full font-label-fine text-[9px] font-bold shadow-md border bg-surface-container-lowest border-primary/45 ${
+              player.chosen_suit === 'h' || player.chosen_suit === 'd'
+                ? 'text-[#ff7878]'
+                : player.chosen_suit === 'c'
+                  ? 'text-secondary'
+                  : 'text-primary'
+            }`}
+            title="Roulette Suit Vote"
+          >
+            {player.chosen_suit === 's'
+              ? '♠'
+              : player.chosen_suit === 'h'
+                ? '♥'
+                : player.chosen_suit === 'd'
+                  ? '♦'
+                  : '♣'}
+          </span>
+        ) : hand?.phase === 'roulette_suit' && player.has_acted_intermediate && !isFolded ? (
+          <span className="absolute -top-2.5 left-1.5 z-20 px-1.5 py-0.5 rounded-full font-label-fine text-[8px] font-bold uppercase tracking-wider shadow bg-surface-container-highest text-primary/90 border border-primary/35">
+            LOCKED
+          </span>
+        ) : null}
+
         {usedPillCards.length > 0 && (isFolded || isSittingOut) && (
           <span className="absolute -bottom-2 right-2 bg-surface-container-highest text-outline border border-outline-variant/40 font-label-fine text-[8px] px-1.5 py-0.5 rounded-full font-bold uppercase tracking-wider">
             {isFolded ? 'FOLD' : player.stack <= 0 ? 'BUST' : 'OUT'}

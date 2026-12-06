@@ -21,6 +21,7 @@ import { ModesGuideModal } from './components/modes/ModesGuideModal';
 import { RabbitHuntVote } from './components/modes/RabbitHuntVote';
 import { ModeSelectionOverlay } from './components/modes/ModeSelectionOverlay';
 import { ModeAnnouncementPopup } from './components/modes/ModeAnnouncementPopup';
+import { KillCardOverlay } from './components/modes/KillCardOverlay';
 import { LobbyFlow } from './components/lobby/LobbyFlow';
 import { ToastStack } from './components/shared/Toast';
 import { CursorBackgroundGlow } from './components/shared/CursorBackgroundGlow';
@@ -35,7 +36,10 @@ function ScreenEdgePulse() {
   const isMyTimedTurn = Boolean(
     session &&
     timerTargetPlayerId === session.playerId &&
-    (timerKind === 'turn' || timerKind === 'blackjack_hit' || timerKind === 'mode_select')
+    (timerKind === 'turn' ||
+      timerKind === 'blackjack_hit' ||
+      timerKind === 'mode_select' ||
+      timerKind === 'kill_card_select')
   );
   if (!isMyTimedTurn || isPaused || secondsLeft <= 0 || secondsLeft > 5) {
     return null;
@@ -95,6 +99,7 @@ export function App() {
           <ScreenEdgePulse />
           <PauseOverlay />
           <ModeSelectionOverlay />
+          <KillCardOverlay />
           <ModeAnnouncementPopup />
           <HostDrawer />
           <RebuyModal />

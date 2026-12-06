@@ -438,7 +438,7 @@ export function LobbyFlow() {
         {/* Subtle Salon Footer */}
         <footer className="w-full flex items-center justify-between gap-3 text-outline z-10 flex-shrink-0">
           <span className="font-label-fine text-[9px] sm:text-[10px] uppercase tracking-wider">
-            PRIVATE SALON • 16 MODES
+            PRIVATE SALON • 18 MODES
           </span>
           <span className="font-label-fine text-[9px] sm:text-[10px] uppercase tracking-wider">
             ENCRYPTED PRIVATE ROOMS

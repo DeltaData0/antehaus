@@ -92,6 +92,16 @@ const MODE_RULES: Record<GameModeName, ModeRuleSpec> = {
     flow: 'Preflop Bet -> Blackjack Hit/Stand (>21 busts/folds; hitting 21 or standing on Natural 21 collects BB bounty) -> Flop -> Turn -> River.',
     showdown: 'Must use exact 2 hole cards + 3 community cards.',
   },
+  roulette_flop: {
+    deal: '2 private hole cards + 5 community cards.',
+    flow: 'Preflop Bet -> blind 4-suit pick -> reveal suits together -> Flop reveals 1 card every 1.5s (0 = pay 1 BB & fold; 1 = safe; 2 = +1 BB bounty/player; 3 = win pot!) -> Flop -> Turn -> River.',
+    showdown: 'Standard best 5-card Texas Hold’em hand wins (unless 3-suit Flop already ended the hand).',
+  },
+  kill_card: {
+    deal: 'Dealer picks 1 of 13 Kill Ranks (2–A) before 2 hole cards + 5 community cards are dealt.',
+    flow: 'Standard Preflop -> Flop -> Turn -> River Hold’em betting.',
+    showdown: 'Best 5-card hand wins. Any pot winner (showdown or fold-out win) holding the Kill Rank collects 1 BB from every dealt player.',
+  },
 };
 
 const FALLBACK_CATEGORIES: CategoryMeta[] = [
