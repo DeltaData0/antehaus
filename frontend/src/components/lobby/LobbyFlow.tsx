@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { motion, useMotionTemplate, useMotionValue, useSpring } from 'motion/react';
 import { useRoom } from '../../hooks/useRoom';
 import { useGameStore } from '../../store/useGameStore';
@@ -24,13 +24,14 @@ const FELT_GRADIENTS: Record<'emerald' | 'obsidian' | 'burgundy', string> = {
 interface HomescreenTiltCardProps {
   card: Card;
   index: number;
+  interactive?: boolean;
 }
 
 /**
  * Fixed-slot homescreen card with an independent 3D pivot and cursor-tracking front gloss.
  * Card position stays locked in the felt grid (zero x/y translation); only its front tilts.
  */
-function HomescreenTiltCard({ card, index }: HomescreenTiltCardProps) {
+function HomescreenTiltCard({ card, index, interactive = true }: HomescreenTiltCardProps) {
   const slotRef = useRef<HTMLDivElement>(null);
 
   const targetRotateX = useMotionValue(0);
@@ -49,7 +50,12 @@ function HomescreenTiltCard({ card, index }: HomescreenTiltCardProps) {
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (!interactive || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      targetRotateX.set(0);
+      targetRotateY.set(0);
+      targetGlossOpacity.set(0);
+      return;
+    }
 
     const resetTilt = () => {
       targetRotateX.set(0);
@@ -86,7 +92,7 @@ function HomescreenTiltCard({ card, index }: HomescreenTiltCardProps) {
       document.removeEventListener('mouseleave', resetTilt);
       window.removeEventListener('blur', resetTilt);
     };
-  }, [targetGlossOpacity, targetGlossX, targetGlossY, targetRotateX, targetRotateY]);
+  }, [interactive, targetGlossOpacity, targetGlossX, targetGlossY, targetRotateX, targetRotateY]);
 
   return (
     <div ref={slotRef} style={{ perspective: 750 }}>
@@ -118,6 +124,135 @@ function HomescreenTiltCard({ card, index }: HomescreenTiltCardProps) {
   );
 }
 
+type IntroStage = 'tease' | 'flip' | 'glide_left' | 'sweep_right' | 'panel' | 'done';
+
+interface IntroOffsets {
+  dxCenter: number;
+  dyCenter: number;
+  dxSlot0: number;
+  dySlot0: number;
+}
+
+const INTRO_CARD_SIZE_CLASSES =
+  'w-[clamp(48px,13.5vw,54px)] sm:w-14 md:w-16 lg:w-[72px] aspect-[25/36]';
+
+function HeroIntroAce({
+  stage,
+  offsets,
+}: {
+  stage: IntroStage;
+  offsets: IntroOffsets;
+}) {
+  const { dxCenter, dyCenter, dxSlot0, dySlot0 } = offsets;
+
+  const animateProps =
+    stage === 'tease'
+      ? {
+          x: dxCenter,
+          y: dyCenter,
+          scale: [1.18, 1.24, 1.19, 1.24, 1.18],
+          rotateY: [180, 166, 194, 170, 180],
+          rotateX: [0, 7, -4, 6, 0],
+          rotateZ: [0, -3.5, 3, -2, 0],
+          transition: { duration: 1.9, ease: 'easeInOut' as const },
+        }
+      : stage === 'flip'
+        ? {
+            x: dxCenter,
+            y: dyCenter,
+            scale: [1.18, 1.36, 1.18],
+            rotateY: [180, 0],
+            rotateX: [4, -6, 0],
+            rotateZ: [0, 2, 0],
+            transition: { duration: 1.25, ease: [0.22, 1, 0.36, 1] as const },
+          }
+        : stage === 'glide_left'
+          ? {
+              x: dxSlot0,
+              y: dySlot0,
+              scale: 1,
+              rotateY: 0,
+              rotateX: 0,
+              rotateZ: 0,
+              transition: { duration: 0.62, ease: [0.25, 1, 0.5, 1] as const },
+            }
+          : {
+              x: 0,
+              y: 0,
+              scale: 1,
+              rotateY: 0,
+              rotateX: 0,
+              rotateZ: 0,
+              transition: { duration: 1.08, ease: 'linear' as const },
+            };
+
+  return (
+    <div
+      className="absolute inset-0 z-40 pointer-events-none"
+      style={{ perspective: 950 }}
+      aria-hidden="true"
+    >
+      <motion.div
+        initial={{
+          x: dxCenter,
+          y: dyCenter,
+          scale: 1.18,
+          rotateY: 180,
+          rotateX: 0,
+          rotateZ: 0,
+        }}
+        animate={animateProps}
+        style={{ transformStyle: 'preserve-3d', transformOrigin: 'center center' }}
+        className={`relative will-change-transform ${INTRO_CARD_SIZE_CLASSES}`}
+      >
+        {/* Golden Reveal Burst Halo during 2–4s flip */}
+        {stage === 'flip' && (
+          <motion.div
+            initial={{ opacity: 0, scale: 0.75 }}
+            animate={{ opacity: [0, 0.9, 0.25], scale: [0.75, 1.4, 1.1] }}
+            transition={{ duration: 1.3, ease: 'easeOut' }}
+            className="absolute -inset-4 rounded-2xl pointer-events-none"
+            style={{
+              background:
+                'radial-gradient(circle, rgba(242, 202, 80, 0.42) 0%, rgba(217, 95, 38, 0.16) 45%, transparent 74%)',
+            }}
+          />
+        )}
+
+        {/* Front Face: Ace of Spades */}
+        <div
+          className="absolute inset-0 rounded-[5px] bg-[#faf8f5] overflow-hidden shadow-[0_14px_30px_rgba(0,0,0,0.68)]"
+          style={{ backfaceVisibility: 'hidden' }}
+        >
+          <img
+            src="/cards/AS.png"
+            alt="As"
+            draggable={false}
+            className="w-full h-full object-cover select-none"
+          />
+        </div>
+
+        {/* Back Face: Teasing Card Back */}
+        <div
+          className={`absolute inset-0 rounded-[5px] bg-[#163f31] overflow-hidden border shadow-[0_14px_30px_rgba(0,0,0,0.72)] transition-colors ${
+            stage === 'tease'
+              ? 'border-primary/70 shadow-[0_0_24px_rgba(242,202,80,0.35)]'
+              : 'border-primary/35'
+          }`}
+          style={{ backfaceVisibility: 'hidden', transform: 'rotateY(180deg)' }}
+        >
+          <img
+            src="/cards/BACK.png"
+            alt="Card back"
+            draggable={false}
+            className="w-full h-full object-cover select-none"
+          />
+        </div>
+      </motion.div>
+    </div>
+  );
+}
+
 export function LobbyFlow() {
   const { createRoom, joinRoom } = useRoom();
   const pendingStatus = useGameStore((s) => s.pendingStatus);
@@ -134,13 +269,79 @@ export function LobbyFlow() {
   const [bb, setBb] = useState(20);
   const [startingStack, setStartingStack] = useState(2000);
 
+  const shouldSkipIntro =
+    typeof window !== 'undefined' &&
+    (Boolean(new URLSearchParams(window.location.search).get('room')) ||
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+
+  const [introStage, setIntroStage] = useState<IntroStage>(() =>
+    shouldSkipIntro ? 'done' : 'tease'
+  );
+  const [introOffsets, setIntroOffsets] = useState<IntroOffsets | null>(null);
+
+  const feltRef = useRef<HTMLDivElement>(null);
+  const slot0Ref = useRef<HTMLDivElement>(null);
+  const slot4Ref = useRef<HTMLDivElement>(null);
+
+  const skipIntro = useCallback(() => {
+    setIntroStage((prev) => (prev === 'done' ? prev : 'done'));
+  }, []);
+
   useEffect(() => {
     const paramRoom = new URLSearchParams(window.location.search).get('room');
     if (paramRoom) {
       setRoomCode(paramRoom.toUpperCase());
       setTab('join');
+      setIntroStage('done');
     }
   }, []);
+
+  useLayoutEffect(() => {
+    if (pendingStatus === 'pending' || introStage === 'done') return;
+
+    const measure = () => {
+      if (!feltRef.current || !slot0Ref.current || !slot4Ref.current) return;
+      const feltRect = feltRef.current.getBoundingClientRect();
+      const s0Rect = slot0Ref.current.getBoundingClientRect();
+      const s4Rect = slot4Ref.current.getBoundingClientRect();
+
+      const feltCx = feltRect.left + feltRect.width / 2;
+      const feltCy = feltRect.top + feltRect.height / 2;
+      const s4Cx = s4Rect.left + s4Rect.width / 2;
+      const s4Cy = s4Rect.top + s4Rect.height / 2;
+      const s0Cx = s0Rect.left + s0Rect.width / 2;
+      const s0Cy = s0Rect.top + s0Rect.height / 2;
+
+      setIntroOffsets({
+        dxCenter: feltCx - s4Cx,
+        dyCenter: feltCy - s4Cy,
+        dxSlot0: s0Cx - s4Cx,
+        dySlot0: s0Cy - s4Cy,
+      });
+    };
+
+    measure();
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, [introStage, pendingStatus]);
+
+  useEffect(() => {
+    if (pendingStatus === 'pending' || introStage === 'done') return;
+
+    const t1 = window.setTimeout(() => setIntroStage('flip'), 2000);
+    const t2 = window.setTimeout(() => setIntroStage('glide_left'), 4000);
+    const t3 = window.setTimeout(() => setIntroStage('sweep_right'), 4650);
+    const t4 = window.setTimeout(() => setIntroStage('panel'), 6000);
+    const t5 = window.setTimeout(() => setIntroStage('done'), 8000);
+
+    return () => {
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
+      window.clearTimeout(t3);
+      window.clearTimeout(t4);
+      window.clearTimeout(t5);
+    };
+  }, [pendingStatus]);
 
   if (pendingStatus === 'pending') {
     return (
@@ -178,8 +379,13 @@ export function LobbyFlow() {
     );
   }
 
+  const cardsSettled = introStage === 'panel' || introStage === 'done';
+  const panelVisible = introStage === 'panel' || introStage === 'done';
+  const showHeroOverlay = Boolean(introOffsets && !cardsSettled);
+
   return (
     <div
+      onClick={introStage !== 'done' ? skipIntro : undefined}
       className="relative min-h-screen w-full text-on-surface overflow-x-hidden flex flex-col justify-between px-3 sm:px-6 py-2.5 sm:py-3.5"
       style={{
         backgroundImage:
@@ -227,6 +433,7 @@ export function LobbyFlow() {
               >
                 {/* Matte Deep Felt Interior */}
                 <div
+                  ref={feltRef}
                   className={`relative w-full min-h-[240px] sm:min-h-[280px] md:min-h-[305px] lg:min-h-[325px] rounded-[50px] sm:rounded-[92px] md:rounded-full bg-gradient-to-b ${FELT_GRADIENTS[feltTheme]} overflow-hidden flex flex-col items-center pt-3.5 sm:pt-4 md:pt-5 pb-20 sm:pb-24 md:pb-28 px-2 sm:px-8`}
                   style={{ boxShadow: 'inset 0 12px 36px rgba(0, 0, 0, 0.72)' }}
                 >
@@ -265,14 +472,52 @@ export function LobbyFlow() {
                   </div>
 
                   {/* Upper-Center Royal Flush Community Board Showcase */}
-                  <div className="relative z-10 flex flex-col items-center gap-2 mt-0.5">
+                  <div className="relative z-30 flex flex-col items-center gap-2 mt-0.5">
                     <div
                       className="grid grid-cols-5 gap-1.5 sm:gap-2.5 lg:gap-3 items-center justify-center"
                       aria-label="Royal Flush community cards showcase"
                     >
-                      {ROYAL_FLUSH_CARDS.map((card, idx) => (
-                        <HomescreenTiltCard key={card.code} card={card} index={idx} />
-                      ))}
+                      {ROYAL_FLUSH_CARDS.map((card, idx) => {
+                        const isAceSlot = idx === ROYAL_FLUSH_CARDS.length - 1;
+                        const isSweepingTrail = introStage === 'sweep_right' && !isAceSlot;
+                        const isRevealedSlot = cardsSettled || isSweepingTrail;
+
+                        return (
+                          <div
+                            key={card.code}
+                            ref={idx === 0 ? slot0Ref : isAceSlot ? slot4Ref : undefined}
+                            className="relative"
+                          >
+                            <motion.div
+                              initial={false}
+                              animate={{
+                                opacity: isRevealedSlot ? 1 : 0,
+                                scale: isRevealedSlot ? 1 : 0.9,
+                              }}
+                              transition={
+                                isSweepingTrail
+                                  ? {
+                                      duration: 0.22,
+                                      delay: idx * 0.23,
+                                      ease: 'easeOut',
+                                    }
+                                  : { duration: isAceSlot ? 0 : 0.12 }
+                              }
+                              className={isRevealedSlot ? '' : 'pointer-events-none'}
+                            >
+                              <HomescreenTiltCard
+                                card={card}
+                                index={idx}
+                                interactive={cardsSettled}
+                              />
+                            </motion.div>
+
+                            {isAceSlot && showHeroOverlay && introOffsets && (
+                              <HeroIntroAce stage={introStage} offsets={introOffsets} />
+                            )}
+                          </div>
+                        );
+                      })}
                     </div>
                   </div>
                 </div>
@@ -281,10 +526,24 @@ export function LobbyFlow() {
 
             {/* Floating Host / Player Entry Panel (Overlaid on Lower Table Half, Directly Below Royal Flush) */}
             <motion.section
-              initial={{ opacity: 0, y: 14 }}
-              animate={{ opacity: 1, y: 0 }}
+              initial={
+                shouldSkipIntro
+                  ? { opacity: 1, y: 0, scale: 1 }
+                  : { opacity: 0, y: -96, scale: 0.92 }
+              }
+              animate={
+                panelVisible
+                  ? { opacity: 1, y: 0, scale: 1 }
+                  : { opacity: 0, y: -96, scale: 0.92 }
+              }
+              transition={{
+                duration: introStage === 'done' ? 0.3 : 1.65,
+                ease: [0.22, 1, 0.36, 1],
+              }}
               aria-label="Private Salon Entry"
-              className="relative z-20 -mt-20 sm:-mt-28 md:-mt-44 lg:-mt-48 w-full max-w-md rounded-xl bg-surface-container-low/92 backdrop-blur-xl border border-outline-variant/85 p-4"
+              className={`relative z-20 -mt-20 sm:-mt-28 md:-mt-44 lg:-mt-48 w-full max-w-md rounded-xl bg-surface-container-low/92 backdrop-blur-xl border border-outline-variant/85 p-4 ${
+                panelVisible ? '' : 'pointer-events-none'
+              }`}
               style={{
                 boxShadow:
                   '0 28px 72px rgba(0, 0, 0, 0.78), 0 8px 24px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(242, 202, 80, 0.08)',
@@ -440,6 +699,15 @@ export function LobbyFlow() {
           <span className="font-label-fine text-[9px] sm:text-[10px] uppercase tracking-wider">
             PRIVATE SALON • 18 MODES
           </span>
+          {introStage !== 'done' && (
+            <motion.span
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 0.7 }}
+              className="font-label-fine text-[9px] sm:text-[10px] uppercase tracking-[1.6px] text-primary/75 animate-pulse"
+            >
+              Click anywhere to skip
+            </motion.span>
+          )}
           <span className="font-label-fine text-[9px] sm:text-[10px] uppercase tracking-wider">
             ENCRYPTED PRIVATE ROOMS
           </span>
