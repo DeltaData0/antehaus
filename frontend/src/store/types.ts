@@ -27,6 +27,7 @@ export type RoomStatus =
 
 export type GameModeName =
   | 'holdem'
+  | 'tictactoe'
   | 'pineapple'
   | 'double_pot'
   | 'three_two_one'

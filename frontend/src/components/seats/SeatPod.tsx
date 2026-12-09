@@ -118,9 +118,8 @@ export function SeatPod({
       {/* Current Pot Hand or Mid-Hand Teased Cards displayed above the pillbox */}
       {abovePillCards.length > 0 && (
         <div
-          className={`flex items-center -space-x-2.5 md:-space-x-2 mb-1.5 z-10 transition-opacity ${
-            isFolded ? 'opacity-65' : ''
-          }`}
+          className={`flex items-center -space-x-2.5 md:-space-x-2 mb-1.5 z-10 transition-opacity ${isFolded ? 'opacity-65' : ''
+            }`}
         >
           {abovePillCards.slice(0, 7).map((c, idx) => {
             const count = Math.min(abovePillCards.length, 7);
@@ -148,29 +147,26 @@ export function SeatPod({
 
       <div
         data-seat-anchor={player.player_id}
-        className={`relative px-1.5 md:px-space-sm py-1 md:py-1.5 rounded-lg flex items-center gap-1 md:gap-space-sm min-w-[100px] md:min-w-[148px] ${
-          usedPillCards.length > 3
+        className={`relative px-1.5 md:px-space-sm py-1 md:py-1.5 rounded-lg flex items-center gap-1 md:gap-space-sm min-w-[100px] md:min-w-[148px] ${usedPillCards.length > 3
             ? 'max-w-[205px] md:max-w-[265px]'
             : usedPillCards.length > 0
               ? 'max-w-[175px] md:max-w-[235px]'
               : 'max-w-[135px] md:max-w-[185px]'
-        } border transition-all ${
-          isActiveTurn
+          } border transition-all ${isActiveTurn
             ? 'bg-surface-container border-primary/70 shadow-[0_12px_28px_rgba(0,0,0,0.85),0_0_16px_rgba(242,202,80,0.22)]'
             : podHighlighted
               ? 'bg-surface-container border-secondary shadow-[0_0_20px_rgba(166,208,189,0.4)]'
               : isFolded
                 ? 'bg-surface-container-lowest border-outline-variant/20 shadow-md'
                 : 'bg-surface-container-low border-outline-variant/30 shadow-[0_8px_20px_rgba(0,0,0,0.7)]'
-        }`}
+          }`}
       >
         {isActiveTurn ? (
           <TimerRing initials={initials} isTurnActive />
         ) : (
           <div
-            className={`w-6 h-6 md:w-8 md:h-8 rounded-full bg-surface-container-high flex items-center justify-center flex-shrink-0 text-[9px] md:text-[10px] font-label-action font-bold ${
-              isFolded ? 'grayscale text-on-surface-variant' : 'text-primary'
-            }`}
+            className={`w-6 h-6 md:w-8 md:h-8 rounded-full bg-surface-container-high flex items-center justify-center flex-shrink-0 text-[9px] md:text-[10px] font-label-action font-bold ${isFolded ? 'grayscale text-on-surface-variant' : 'text-primary'
+              }`}
           >
             {initials}
           </div>
@@ -179,9 +175,8 @@ export function SeatPod({
         <div className="flex flex-col min-w-0">
           <div className="flex items-center gap-1">
             <span
-              className={`font-label-action text-[9px] md:text-[11px] truncate font-semibold ${
-                isActiveTurn ? 'text-primary font-bold' : 'text-on-surface'
-              }`}
+              className={`font-label-action text-[9px] md:text-[11px] truncate font-semibold ${isActiveTurn ? 'text-primary font-bold' : 'text-on-surface'
+                }`}
             >
               {player.display_name}
             </span>
@@ -194,9 +189,8 @@ export function SeatPod({
             )}
           </div>
           <span
-            className={`font-stack-counter text-[10px] md:text-xs font-bold ${
-              isFolded ? 'text-on-surface-variant' : 'text-primary'
-            }`}
+            className={`font-stack-counter text-[10px] md:text-xs font-bold ${isFolded ? 'text-on-surface-variant' : 'text-primary'
+              }`}
           >
             {player.stack.toLocaleString()}
           </span>
@@ -240,15 +234,14 @@ export function SeatPod({
             key={actionBadge.label}
             initial={{ scale: 0.75, opacity: 0, y: 4 }}
             animate={{ scale: 1, opacity: 1, y: 0 }}
-            className={`absolute -top-2.5 right-1.5 z-20 px-1.5 py-0.5 rounded-full font-label-fine text-[8px] font-bold uppercase tracking-wider shadow-md border ${
-              actionBadge.tone === 'gold'
+            className={`absolute -top-2.5 right-1.5 z-20 px-1.5 py-0.5 rounded-full font-label-fine text-[8px] font-bold uppercase tracking-wider shadow-md border ${actionBadge.tone === 'gold'
                 ? 'bg-primary text-on-primary border-primary-fixed/70'
                 : actionBadge.tone === 'emerald'
                   ? 'bg-secondary text-on-secondary border-secondary-fixed/60'
                   : actionBadge.tone === 'error'
                     ? 'bg-error-container text-on-error-container border-error/60'
                     : 'bg-surface-container-highest text-on-surface-variant border-outline-variant/50'
-            }`}
+              }`}
           >
             {actionBadge.label}
           </motion.span>
@@ -262,13 +255,12 @@ export function SeatPod({
 
         {hand?.mode === 'roulette_flop' && player.chosen_suit ? (
           <span
-            className={`absolute -top-2.5 left-1.5 z-20 px-1.5 py-0.5 rounded-full font-label-fine text-[9px] font-bold shadow-md border bg-surface-container-lowest border-primary/45 ${
-              player.chosen_suit === 'h' || player.chosen_suit === 'd'
+            className={`absolute -top-2.5 left-1.5 z-20 px-1.5 py-0.5 rounded-full font-label-fine text-[9px] font-bold shadow-md border bg-surface-container-lowest border-primary/45 ${player.chosen_suit === 'h' || player.chosen_suit === 'd'
                 ? 'text-[#ff7878]'
                 : player.chosen_suit === 'c'
                   ? 'text-secondary'
                   : 'text-primary'
-            }`}
+              }`}
             title="Roulette Suit Vote"
           >
             {player.chosen_suit === 's'
@@ -302,21 +294,18 @@ export function SeatPod({
         >
           {player.current_bet > 0 && (
             <div
-              className={`px-2 py-0.5 rounded-full flex items-center gap-1 shadow-md ${
-                isActiveTurn
+              className={`px-2 py-0.5 rounded-full flex items-center gap-1 shadow-md ${isActiveTurn
                   ? 'bg-primary-container shadow-[0_0_12px_rgba(212,175,55,0.4)]'
                   : 'bg-surface-container-lowest/90 border border-outline-variant/25'
-              }`}
+                }`}
             >
               <span
-                className={`w-2 h-2 rounded-full ${
-                  isActiveTurn ? 'bg-on-primary-container animate-pulse' : 'bg-secondary'
-                }`}
+                className={`w-2 h-2 rounded-full ${isActiveTurn ? 'bg-on-primary-container animate-pulse' : 'bg-secondary'
+                  }`}
               />
               <span
-                className={`font-stack-counter text-[11px] font-bold ${
-                  isActiveTurn ? 'text-on-primary' : 'text-on-surface'
-                }`}
+                className={`font-stack-counter text-[11px] font-bold ${isActiveTurn ? 'text-on-primary' : 'text-on-surface'
+                  }`}
               >
                 {player.current_bet.toLocaleString()}
               </span>

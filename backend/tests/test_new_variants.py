@@ -7,6 +7,7 @@ from engine.nine99 import Nine99Mode
 from engine.orchestrator import GameOrchestrator
 from engine.registry import eligible_modes_for, list_game_modes
 from engine.three_two_one import ThreeTwoOneMode
+from engine.tictactoe import TicTacToeMode
 from evaluators.seven77_eval import evaluate_target_number
 from rooms.manager import RoomManager
 from rooms.models import Player, PlayerStatus, RoomStatus
@@ -160,4 +161,69 @@ def test_three_two_one_lifecycle_partition_exact_cards_and_player_cap() -> None:
     assert sum(res["total_payouts"].values()) == 100
     assert set(res["total_payouts"].keys()) == {"a", "b"}
     assert res["total_payouts"]["b"] > res["total_payouts"]["a"]
+
+
+def test_tictactoe_dealing_line_evaluation_and_showdown() -> None:
+    modes = {m["name"]: m["category"] for m in list_game_modes()}
+    assert modes["tictactoe"] == "holdem"
+    assert "tictactoe" in {m.name for m in eligible_modes_for("holdem", 8)}
+
+    # Test exact 2+3 line constraint (scattered non-line cards must NOT count)
+    mode = TicTacToeMode()
+    a = Player(player_id="a", session_token="ta", display_name="A", seat_index=0, status=PlayerStatus.SEATED)
+    b = Player(player_id="b", session_token="tb", display_name="B", seat_index=1, status=PlayerStatus.SEATED)
+    # 9-card board in deal order:
+    #   [0]=As  [4]=5h  [1]=7d
+    #   [5]=2c  [8]=Qs  [6]=9c
+    #   [2]=4h  [7]=Jc  [3]=Ks
+    # Deal 0..3 (corners): As, 7d, 4h, Ks | Deal 4..7 (edges): 5h, 2c, 9c, Jc | Deal 8 (center): Qs
+    board = _cards("As", "7d", "4h", "Ks", "5h", "2c", "9c", "Jc", "Qs")
+    # Player A pairs 7d (top-right corner) and 4h (bottom-left corner), which lie on anti-diagonal (1,8,2)
+    # ONLY once center Qs is revealed — wait: anti-diagonal (1,8,2) is 7d, Qs, 4h (Wait! On Turn, no line has both!)
+    a.hole_cards = _cards("7c", "4c")
+    b.hole_cards = _cards("Js", "10s")
+
+    # Flop (4 corners = len 4): zero complete 3-card lines -> falls back to pocket pair / high card
+    assert mode.hero_hint(a, board[:4]) == "7 High"
+    # Turn (4 corners + 4 edges = len 8): only 4 outer square lines complete -> A gets Pair of Sevens (not Two Pair!)
+    assert mode.hero_hint(a, board[:8]) == "Pair of Sevens"
+    # River (len 9): main diagonal (0=As, 8=Qs, 3=Ks) opens -> B makes Royal Flush; A gets Two Pair via anti-diagonal
+    assert mode.hero_hint(b, board) == "Royal Flush"
+    assert mode.hero_hint(a, board) == "Two Pair, Sevens & Fours"
+
+    res = mode.evaluate_showdown([a, b], board, {"a": 50, "b": 50}, set(), dealer_seat=0)
+    assert res["winners"] == ["b"]
+    assert res["total_payouts"] == {"b": 100}
+    assert set(res["reveal_stages"][0]["winning_card_codes"]) == {"Js", "Ts", "As", "Qs", "Ks"}
+
+    # Full lifecycle deal counts: Preflop 0 -> Flop 4 -> Turn 8 -> River 9
+    mgr = RoomManager()
+    room, host = mgr.create_room("Host", {"small_blind": 10, "big_blind": 20}, initial_stack=1000)
+    room.game_mode = "tictactoe"
+    _, bob, _ = mgr.knock_to_join(room.room_id, "Bob")
+    mgr.approve_player(room.room_id, host.player_id, bob.player_id, 1000)
+
+    orch = GameOrchestrator(mgr, _dummy_emit, runout_delay_s=0)
+    ok, err = _run(orch.start_hand(room))
+    assert ok, err
+    assert len(host.hole_cards) == 2
+    assert len(room.hand_state.community_cards) == 0
+
+    for _ in range(2):  # preflop -> flop (4 corners)
+        pid = room.hand_state.betting.active_player_id
+        _run(orch.handle_player_action(room, pid, "call" if pid == host.player_id else "check", None))
+    assert room.hand_state.phase == "flop"
+    assert len(room.hand_state.community_cards) == 4
+
+    for _ in range(2):  # flop -> turn (4 corners + 4 middle edges = 8)
+        pid = room.hand_state.betting.active_player_id
+        _run(orch.handle_player_action(room, pid, "check", None))
+    assert room.hand_state.phase == "turn"
+    assert len(room.hand_state.community_cards) == 8
+
+    for _ in range(2):  # turn -> river (center card = 9)
+        pid = room.hand_state.betting.active_player_id
+        _run(orch.handle_player_action(room, pid, "check", None))
+    assert room.hand_state.phase == "river"
+    assert len(room.hand_state.community_cards) == 9
 

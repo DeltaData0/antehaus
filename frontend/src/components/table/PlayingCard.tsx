@@ -26,7 +26,7 @@ const SUIT_META: Record<string, { symbol: string; colorClass: string }> = {
   c: { symbol: '♣', colorClass: 'text-[#a16207]' },
 };
 
-function getCardImageSrc(card: Card): string {
+export function getCardImageSrc(card: Card): string {
   if (card.is_joker || card.suit === 'j' || card.rank === 15) {
     return '/cards/JOKER.png';
   }
@@ -98,31 +98,8 @@ export function preloadDeckAssets(): void {
   }
 }
 
-interface PlayingCardProps {
-  card: Card;
-  size?: 'sm' | 'md' | 'lg';
-  index?: number;
-  flipOnMount?: boolean;
-  selected?: boolean;
-  highlighted?: boolean;
-  badge?: string;
-  onClick?: () => void;
-  className?: string;
-}
-
-export function PlayingCard({
-  card,
-  size = 'md',
-  index = 0,
-  flipOnMount = false,
-  selected = false,
-  highlighted = false,
-  badge,
-  onClick,
-  className = '',
-}: PlayingCardProps) {
-  const isJoker = Boolean(card.is_joker || card.suit === 'j' || card.rank === 15);
-  const rawSrc = getCardImageSrc(card);
+/** Resolve a card PNG via the in-memory blob cache with bounded retries on load errors. */
+export function useCachedCardSrc(rawSrc: string) {
   const [imgSrc, setImgSrc] = useState<string>(() => getResolvedCardSrc(rawSrc));
   const [loaded, setLoaded] = useState<boolean>(() => cardBlobUrlCache.has(rawSrc));
   const [retryCount, setRetryCount] = useState(0);
@@ -148,9 +125,94 @@ export function PlayingCard({
     };
   }, [rawSrc]);
 
+  const handleLoad = () => setLoaded(true);
+
+  const handleError = () => {
+    if (retryCount < 3) {
+      const nextAttempt = retryCount + 1;
+      setRetryCount(nextAttempt);
+      window.setTimeout(() => {
+        setImgSrc(`${rawSrc}?retry=${nextAttempt}`);
+      }, 350 * nextAttempt);
+    }
+  };
+
+  return { imgSrc, loaded, handleLoad, handleError };
+}
+
+interface CardFaceContentProps {
+  card: Card;
+  size?: 'sm' | 'md' | 'lg';
+  badge?: string;
+}
+
+/** Shared card front face with instant vector-text fallback until the cached PNG decodes. */
+export function CardFaceContent({ card, size = 'md', badge }: CardFaceContentProps) {
+  const isJoker = Boolean(card.is_joker || card.suit === 'j' || card.rank === 15);
+  const rawSrc = getCardImageSrc(card);
+  const { imgSrc, loaded, handleLoad, handleError } = useCachedCardSrc(rawSrc);
+
   const rankLabel = isJoker ? 'JKR' : (ASSET_RANK[card.rank] ?? String(card.rank));
   const suitMeta = SUIT_META[card.suit] ?? { symbol: '★', colorClass: 'text-amber-600' };
 
+  return (
+    <>
+      {/* Crisp instant fallback face shown only until the PNG finishes loading/decoding */}
+      {!loaded && (
+        <div
+          className={`absolute inset-0 rounded-[5px] border border-black/15 bg-[#faf8f5] flex flex-col items-center justify-center leading-none font-bold pointer-events-none ${suitMeta.colorClass}`}
+        >
+          <span className={size === 'sm' ? 'text-[10px]' : 'text-xs md:text-sm'}>{rankLabel}</span>
+          <span className={size === 'sm' ? 'text-xs' : 'text-sm md:text-base'}>{suitMeta.symbol}</span>
+        </div>
+      )}
+
+      <img
+        src={imgSrc}
+        alt={isJoker ? 'Joker' : card.code}
+        draggable={false}
+        loading="eager"
+        decoding="async"
+        onLoad={handleLoad}
+        onError={handleError}
+        style={{ imageRendering: '-webkit-optimize-contrast' }}
+        className={`relative z-[1] w-full h-full object-cover pointer-events-none select-none rounded-[5px] transition-opacity duration-100 ${
+          loaded ? 'opacity-100' : 'opacity-0'
+        }`}
+      />
+
+      {badge && (
+        <span className="absolute z-10 -top-2 left-1/2 -translate-x-1/2 bg-primary text-on-primary font-label-fine text-[8px] px-1.5 py-0.5 rounded-full uppercase tracking-wider font-bold shadow">
+          {badge}
+        </span>
+      )}
+    </>
+  );
+}
+
+interface PlayingCardProps {
+  card: Card;
+  size?: 'sm' | 'md' | 'lg';
+  index?: number;
+  flipOnMount?: boolean;
+  selected?: boolean;
+  highlighted?: boolean;
+  badge?: string;
+  onClick?: () => void;
+  className?: string;
+}
+
+export function PlayingCard({
+  card,
+  size = 'md',
+  index = 0,
+  flipOnMount = false,
+  selected = false,
+  highlighted = false,
+  badge,
+  onClick,
+  className = '',
+}: PlayingCardProps) {
   // Exact 25:36 (500x720) aspect ratio prevents subpixel vertical centering blur
   const dims =
     size === 'sm'
@@ -182,71 +244,20 @@ export function PlayingCard({
         onClick ? 'cursor-pointer' : ''
       } ${className}`}
     >
-      {/* Crisp instant fallback face shown only until the PNG finishes loading/decoding */}
-      {!loaded && (
-        <div
-          className={`absolute inset-0 rounded-[5px] border border-black/15 bg-[#faf8f5] flex flex-col items-center justify-center leading-none font-bold pointer-events-none ${suitMeta.colorClass}`}
-        >
-          <span className={size === 'sm' ? 'text-[10px]' : 'text-xs md:text-sm'}>{rankLabel}</span>
-          <span className={size === 'sm' ? 'text-xs' : 'text-sm md:text-base'}>{suitMeta.symbol}</span>
-        </div>
-      )}
-
-      <img
-        src={imgSrc}
-        alt={isJoker ? 'Joker' : card.code}
-        draggable={false}
-        loading="eager"
-        decoding="async"
-        onLoad={() => setLoaded(true)}
-        onError={() => {
-          if (retryCount < 3) {
-            const nextAttempt = retryCount + 1;
-            setRetryCount(nextAttempt);
-            window.setTimeout(() => {
-              setImgSrc(`${rawSrc}?retry=${nextAttempt}`);
-            }, 350 * nextAttempt);
-          }
-        }}
-        style={{ imageRendering: '-webkit-optimize-contrast' }}
-        className={`relative z-[1] w-full h-full object-cover pointer-events-none select-none rounded-[5px] transition-opacity duration-100 ${
-          loaded ? 'opacity-100' : 'opacity-0'
-        }`}
-      />
-
-      {badge && (
-        <span className="absolute z-10 -top-2 left-1/2 -translate-x-1/2 bg-primary text-on-primary font-label-fine text-[8px] px-1.5 py-0.5 rounded-full uppercase tracking-wider font-bold shadow">
-          {badge}
-        </span>
-      )}
+      <CardFaceContent card={card} size={size} badge={badge} />
     </motion.div>
   );
 }
 
 export function CardBack({ count = 2 }: { count?: number }) {
-  const [src, setSrc] = useState<string>(() => getResolvedCardSrc('/cards/BACK.png'));
-
-  useEffect(() => {
-    const cached = cardBlobUrlCache.get('/cards/BACK.png');
-    if (cached) {
-      setSrc(cached);
-      return;
-    }
-    let cancelled = false;
-    cacheSingleCardAsset('/cards/BACK.png').then((blobUrl) => {
-      if (!cancelled && blobUrl) setSrc(blobUrl);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  const { imgSrc } = useCachedCardSrc('/cards/BACK.png');
 
   return (
     <div className={`flex ${count > 3 ? '-space-x-2.5 md:-space-x-2' : '-space-x-2'} ml-auto flex-shrink-0`}>
       {Array.from({ length: count }).map((_, idx) => (
         <img
           key={idx}
-          src={src}
+          src={imgSrc}
           alt="Card back"
           draggable={false}
           loading="eager"

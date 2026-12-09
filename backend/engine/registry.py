@@ -17,6 +17,7 @@ from engine.roulette_flop import RouletteFlopMode
 from engine.seven77 import Seven77Mode
 from engine.seven_card_double import SevenCardDoubleMode
 from engine.three_two_one import ThreeTwoOneMode
+from engine.tictactoe import TicTacToeMode
 
 MODE_CATEGORIES: list[dict[str, str]] = [
     {"id": "all", "label": "All"},
@@ -30,6 +31,7 @@ MODE_CATEGORIES: list[dict[str, str]] = [
 
 _REGISTRY: dict[str, type[GameMode]] = {
     TexasHoldemMode.name: TexasHoldemMode,
+    TicTacToeMode.name: TicTacToeMode,
     DoublePotMode.name: DoublePotMode,
     ThreeTwoOneMode.name: ThreeTwoOneMode,
     SevenCardDoubleMode.name: SevenCardDoubleMode,

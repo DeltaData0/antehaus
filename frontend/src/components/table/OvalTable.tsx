@@ -21,7 +21,8 @@ export function OvalTable({ children }: OvalTableProps) {
   const feltTheme = useGameStore((s) => s.feltTheme);
   const tension = useTableTension();
   const mode = hand?.mode ?? roomMode;
-  const isThreeBoards = mode === 'three_two_one' || (hand?.community_boards?.length ?? 0) >= 3;
+  const isThreeBoards =
+    mode === 'three_two_one' || mode === 'tictactoe' || (hand?.community_boards?.length ?? 0) >= 3;
   const isPickingPhase =
     hand?.phase === 'partition' ||
     hand?.phase === 'discard' ||

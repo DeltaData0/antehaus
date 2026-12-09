@@ -86,7 +86,7 @@ def test_dealer_winner_random_and_polling_selection_policies() -> None:
     assert room.status == RoomStatus.MODE_SELECT
     assert room.pending_mode_selection["policy"] == "polling"
     opts = room.pending_mode_selection["options"]
-    assert set(opts).issubset({"holdem", "double_pot", "three_two_one", "seven_card_double", "hilo_holdem"})
+    assert set(opts).issubset({"holdem", "tictactoe", "double_pot", "three_two_one", "seven_card_double", "hilo_holdem"})
     _run(orch.handle_poll_vote(room, host.player_id, opts[0]))
     _run(orch.handle_poll_vote(room, p2.player_id, opts[0]))
     _run(orch.handle_poll_vote(room, p3.player_id, opts[-1]))

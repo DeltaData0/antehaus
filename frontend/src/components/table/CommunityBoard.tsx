@@ -1,15 +1,186 @@
+import { useEffect, useState } from 'react';
+import { motion } from 'motion/react';
 import { Card } from '../../store/types';
-import { PlayingCard } from './PlayingCard';
+import { CardFaceContent, useCachedCardSrc } from './PlayingCard';
 import { PotDisplay } from './PotDisplay';
 import { useGameStore } from '../../store/useGameStore';
 
 const SLOT_LABELS = ['FLOP', 'FLOP', 'FLOP', 'TURN', 'RIVER'];
+const TICTACTOE_GRID_SLOTS: Array<{ dealIdx: number; label: string }> = [
+  { dealIdx: 0, label: 'FLOP' },
+  { dealIdx: 4, label: 'TURN' },
+  { dealIdx: 1, label: 'FLOP' },
+  { dealIdx: 5, label: 'TURN' },
+  { dealIdx: 8, label: 'RIVER' },
+  { dealIdx: 6, label: 'TURN' },
+  { dealIdx: 2, label: 'FLOP' },
+  { dealIdx: 7, label: 'TURN' },
+  { dealIdx: 3, label: 'FLOP' },
+];
 const KILL_RANK_LABELS: Record<number, string> = {
   11: 'J',
   12: 'Q',
   13: 'K',
   14: 'A',
 };
+
+interface CommunityCardSlotProps {
+  card?: Card;
+  slotLabel: string;
+  compactTag: boolean;
+  size: 'sm' | 'md';
+  dimsClass: string;
+  flipDelay: number;
+  highlighted?: boolean;
+  isRabbit?: boolean;
+}
+
+/**
+ * Persistent double-sided 3D community slot: mounts facedown (/cards/BACK.png)
+ * during active hands and flips smoothly in-place when revealed.
+ */
+function CommunityCardSlot({
+  card,
+  slotLabel,
+  compactTag,
+  size,
+  dimsClass,
+  flipDelay,
+  highlighted = false,
+  isRabbit = false,
+}: CommunityCardSlotProps) {
+  const { imgSrc: backSrc } = useCachedCardSrc('/cards/BACK.png');
+
+  const [flipState, setFlipState] = useState<{
+    cardCode: string | null;
+    wasMountedFaceUp: boolean;
+    delay: number;
+  }>(() => ({
+    cardCode: card?.code ?? null,
+    wasMountedFaceUp: Boolean(card),
+    delay: 0,
+  }));
+
+  const currentCode = card?.code ?? null;
+  if (currentCode !== flipState.cardCode) {
+    setFlipState({
+      cardCode: currentCode,
+      wasMountedFaceUp: false,
+      delay: card ? flipDelay : 0,
+    });
+  }
+
+  const isFaceUp = Boolean(card);
+  const shouldPlayFlipFx = isFaceUp && !flipState.wasMountedFaceUp;
+  const tagText = compactTag ? slotLabel[0] : slotLabel;
+
+  return (
+    <div
+      title={card ? card.code : slotLabel}
+      style={{ perspective: 900 }}
+      className={`relative select-none transition-transform duration-200 ${dimsClass} ${
+        highlighted ? '-translate-y-1.5 scale-105 z-20' : ''
+      }`}
+    >
+      <motion.div
+        initial={{ rotateY: flipState.wasMountedFaceUp ? 0 : 180, scale: 1, y: 0 }}
+        animate={
+          isFaceUp
+            ? shouldPlayFlipFx
+              ? { rotateY: 0, scale: [1, 1.06, 1], y: [0, -5, 0] }
+              : { rotateY: 0, scale: 1, y: 0 }
+            : { rotateY: 180, scale: 1, y: 0 }
+        }
+        transition={{
+          rotateY: {
+            duration: 0.52,
+            delay: flipState.delay,
+            ease: [0.22, 1, 0.36, 1],
+          },
+          scale: {
+            duration: 0.52,
+            times: [0, 0.48, 1],
+            delay: flipState.delay,
+            ease: [0.22, 1, 0.36, 1],
+          },
+          y: {
+            duration: 0.52,
+            times: [0, 0.48, 1],
+            delay: flipState.delay,
+            ease: [0.22, 1, 0.36, 1],
+          },
+        }}
+        style={{ transformStyle: 'preserve-3d', transformOrigin: 'center center' }}
+        className="relative w-full h-full will-change-transform"
+      >
+        {/* Warm gold edge glint during the 180 -> 0 turn */}
+        {shouldPlayFlipFx && (
+          <motion.div
+            initial={{ opacity: 0, scale: 0.9 }}
+            animate={{ opacity: [0, 0.85, 0], scale: [0.95, 1.14, 1.02] }}
+            transition={{
+              duration: 0.52,
+              times: [0, 0.45, 1],
+              delay: flipState.delay,
+              ease: 'easeOut',
+            }}
+            className="absolute -inset-1.5 rounded-[8px] pointer-events-none"
+            style={{
+              background:
+                'radial-gradient(circle, rgba(242, 202, 80, 0.48) 0%, rgba(242, 202, 80, 0.14) 55%, transparent 78%)',
+            }}
+          />
+        )}
+
+        {/* Front Face (rotateY 0deg) */}
+        <div
+          style={{
+            backfaceVisibility: 'hidden',
+            WebkitBackfaceVisibility: 'hidden',
+          }}
+          className={`absolute inset-0 rounded-[5px] bg-[#faf8f5] flex items-center justify-center ${
+            highlighted
+              ? 'ring-[3px] ring-primary shadow-[0_0_24px_rgba(242,202,80,0.95)]'
+              : isRabbit
+                ? 'ring-2 ring-primary/80 shadow-[0_5px_12px_rgba(0,0,0,0.65)]'
+                : 'shadow-[0_5px_12px_rgba(0,0,0,0.65)]'
+          }`}
+        >
+          {card && (
+            <CardFaceContent
+              card={card}
+              size={size}
+              badge={isRabbit ? 'Rabbit' : undefined}
+            />
+          )}
+        </div>
+
+        {/* Back Face Placeholder (rotateY 180deg) */}
+        <div
+          style={{
+            backfaceVisibility: 'hidden',
+            WebkitBackfaceVisibility: 'hidden',
+            transform: 'rotateY(180deg)',
+          }}
+          className="absolute inset-0 rounded-[5px] bg-[#163f31] border border-primary/35 overflow-hidden shadow-[0_5px_12px_rgba(0,0,0,0.65)]"
+        >
+          <img
+            src={backSrc}
+            alt={`${slotLabel} placeholder`}
+            draggable={false}
+            loading="eager"
+            decoding="async"
+            style={{ imageRendering: '-webkit-optimize-contrast' }}
+            className="w-full h-full object-cover select-none pointer-events-none"
+          />
+          <span className="absolute bottom-0.5 left-1/2 -translate-x-1/2 px-1 rounded bg-black/55 backdrop-blur-[1px] font-label-fine text-[6px] md:text-[7px] uppercase tracking-wider text-primary/80 leading-tight pointer-events-none">
+            {tagText}
+          </span>
+        </div>
+      </motion.div>
+    </div>
+  );
+}
 
 export function CommunityBoard() {
   const room = useGameStore((s) => s.room);
@@ -38,27 +209,50 @@ export function CommunityBoard() {
       ? hand.rabbit_revealed_boards
       : [rabbitCards];
 
+  const isTicTacToe = activeMode === 'tictactoe';
   const isMultiBoard = boards.length > 1;
+  const isThreeRowLayout = boards.length >= 3 || isTicTacToe;
   const activeStage =
     hand?.phase === 'reveal' || hand?.phase === 'showdown' ? hand.current_reveal_stage : null;
   const highlightCodes = new Set(activeStage?.winning_card_codes ?? []);
-  const threeBoardSizeClass = '!w-9 sm:!w-10 md:!w-[clamp(42px,6.8vh,56px)]';
-  const twoBoardSizeClass = '!w-8 md:!w-11';
-  const cardSizeClass =
-    boards.length >= 3
-      ? threeBoardSizeClass
+  const slotDimsClass =
+    isThreeRowLayout
+      ? 'w-9 sm:w-10 md:w-[clamp(42px,6.8vh,56px)] aspect-[25/36]'
       : boards.length === 2
-        ? twoBoardSizeClass
-        : '';
+        ? 'w-8 md:w-11 aspect-[25/36]'
+        : 'w-10 md:w-14 aspect-[25/36]';
+
+  const visibleCounts = boards.map((b, bi) => b.length + (rabbitBoards[bi]?.length ?? 0));
+  const countsKey = `${hand?.hand_number ?? 'idle'}:${visibleCounts.join(',')}`;
+  const [prevTrack, setPrevTrack] = useState<{
+    handNumber: number | undefined;
+    counts: number[];
+  }>(() => ({
+    handNumber: hand?.hand_number,
+    counts: visibleCounts,
+  }));
+
+  useEffect(() => {
+    setPrevTrack({
+      handNumber: hand?.hand_number,
+      counts: visibleCounts,
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [countsKey]);
+
+  const tttBoardCards = boards[0] ?? [];
+  const tttRabbitCards = rabbitBoards[0] ?? [];
+  const tttPrevCount = prevTrack.handNumber === hand?.hand_number ? (prevTrack.counts[0] ?? 0) : 0;
+  const tttBatchSize = (visibleCounts[0] ?? 0) - tttPrevCount;
 
   return (
     <div
       className={`relative z-10 flex flex-col items-center ${
-        boards.length >= 3 ? 'gap-1 md:gap-1.5' : 'gap-1 md:gap-space-sm'
+        isThreeRowLayout ? 'gap-1 md:gap-1.5' : 'gap-1 md:gap-space-sm'
       }`}
     >
       <div className="flex items-center gap-2 flex-wrap justify-center">
-        <PotDisplay potTotal={potTotal} sidePots={sidePots} compact={boards.length >= 3} />
+        <PotDisplay potTotal={potTotal} sidePots={sidePots} compact={isThreeRowLayout} />
         {hand?.kill_rank != null && (
           <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-surface-container-lowest/90 border border-primary/55 shadow-[0_0_12px_rgba(242,202,80,0.22)]">
             <span className="font-label-fine text-[8px] md:text-[9px] uppercase tracking-wider text-on-surface-variant">
@@ -76,7 +270,51 @@ export function CommunityBoard() {
         )}
       </div>
 
-      {!hideCommunitySlots && (
+      {!hideCommunitySlots && isTicTacToe ? (
+        <div className="grid grid-cols-3 gap-1 md:gap-1.5 mt-0.5">
+          {TICTACTOE_GRID_SLOTS.map(({ dealIdx, label }, gridIdx) => {
+            if (!hand) {
+              return (
+                <div
+                  key={`ttt-idle-${gridIdx}`}
+                  className={`${slotDimsClass} rounded bg-surface-container-lowest/40 border border-outline-variant/20 flex flex-col items-center justify-center shadow-inner`}
+                >
+                  <span className="font-label-fine text-[7px] md:text-[9px] uppercase tracking-widest text-primary/50">
+                    {label[0]}
+                  </span>
+                </div>
+              );
+            }
+
+            const dealtCard = tttBoardCards[dealIdx];
+            const rabbitOffset = dealIdx - tttBoardCards.length;
+            const rabbitCard = !dealtCard && rabbitOffset >= 0 ? tttRabbitCards[rabbitOffset] : undefined;
+            const slotCard = dealtCard ?? rabbitCard;
+            const isHighlighted = Boolean(
+              dealtCard &&
+                activeStage &&
+                (activeStage.board_index === null || activeStage.board_index === 0) &&
+                highlightCodes.has(dealtCard.code)
+            );
+            const flipDelay =
+              slotCard && tttBatchSize > 1 ? Math.max(0, dealIdx - tttPrevCount) * 0.1 : 0;
+
+            return (
+              <CommunityCardSlot
+                key={`ttt-${hand.hand_number}-${gridIdx}`}
+                card={slotCard}
+                slotLabel={label}
+                compactTag
+                size="sm"
+                dimsClass={slotDimsClass}
+                flipDelay={flipDelay}
+                highlighted={isHighlighted}
+                isRabbit={Boolean(rabbitCard)}
+              />
+            );
+          })}
+        </div>
+      ) : !hideCommunitySlots ? (
         <div
           className={`flex flex-col items-center ${
             boards.length >= 3 ? 'gap-1 md:gap-1.5' : 'gap-1 md:gap-1.5'
@@ -90,80 +328,75 @@ export function CommunityBoard() {
               activeStage.board_index !== null &&
               activeStage.board_index !== bi
             );
+            const prevCount =
+              prevTrack.handNumber === hand?.hand_number ? (prevTrack.counts[bi] ?? 0) : 0;
+            const currentCount = visibleCounts[bi] ?? 0;
+            const batchSize = currentCount - prevCount;
+
             return (
               <div
                 key={`board-${bi}`}
-                className={`flex items-center gap-1 md:gap-1.5 justify-center transition-opacity ${isDimmedBoard ? 'opacity-45' : ''
-                  }`}
+                className={`flex items-center gap-1 md:gap-1.5 justify-center transition-opacity ${
+                  isDimmedBoard ? 'opacity-45' : ''
+                }`}
               >
                 {isMultiBoard && (
                   <span
-                    className={`font-label-fine text-[8px] md:text-[9px] uppercase font-bold px-1.5 py-0.5 rounded border ${activeStage?.board_index === bi
+                    className={`font-label-fine text-[8px] md:text-[9px] uppercase font-bold px-1.5 py-0.5 rounded border ${
+                      activeStage?.board_index === bi
                         ? 'text-on-primary bg-primary border-primary'
                         : 'text-primary/75 bg-surface-container-lowest/70 border-primary/25'
-                      }`}
+                    }`}
                   >
                     B{bi + 1}
                   </span>
                 )}
                 {SLOT_LABELS.map((slotLabel, idx) => {
-                  const dealtCard = boardCards[idx];
-                  if (dealtCard) {
-                    const isHighlighted = Boolean(
-                      activeStage &&
-                        (activeStage.board_index === null || activeStage.board_index === bi) &&
-                        highlightCodes.has(dealtCard.code)
-                    );
+                  if (!hand) {
                     return (
-                      <PlayingCard
-                        key={`${hand?.hand_number}-b${bi}-${dealtCard.code}`}
-                        card={dealtCard}
-                        size={isMultiBoard ? 'sm' : 'md'}
-                        index={idx}
-                        flipOnMount
-                        highlighted={isHighlighted}
-                        className={cardSizeClass}
-                      />
+                      <div
+                        key={`idle-slot-b${bi}-${idx}`}
+                        className={`${slotDimsClass} rounded bg-surface-container-lowest/40 border border-outline-variant/20 flex flex-col items-center justify-center shadow-inner`}
+                      >
+                        <span className="font-label-fine text-[7px] md:text-[9px] uppercase tracking-widest text-primary/50">
+                          {isMultiBoard ? slotLabel[0] : slotLabel}
+                        </span>
+                      </div>
                     );
                   }
 
+                  const dealtCard = boardCards[idx];
                   const rabbitOffset = idx - boardCards.length;
-                  const rabbitCard = rabbitOffset >= 0 ? rCards[rabbitOffset] : undefined;
-                  if (rabbitCard) {
-                    return (
-                      <PlayingCard
-                        key={`rabbit-b${bi}-${rabbitCard.code}`}
-                        card={rabbitCard}
-                        size={isMultiBoard ? 'sm' : 'md'}
-                        index={rabbitOffset}
-                        flipOnMount
-                        badge="Rabbit"
-                        className={`ring-2 ring-primary/80 ${cardSizeClass}`}
-                      />
-                    );
-                  }
+                  const rabbitCard = !dealtCard && rabbitOffset >= 0 ? rCards[rabbitOffset] : undefined;
+                  const slotCard = dealtCard ?? rabbitCard;
+                  const isHighlighted = Boolean(
+                    dealtCard &&
+                      activeStage &&
+                      (activeStage.board_index === null || activeStage.board_index === bi) &&
+                      highlightCodes.has(dealtCard.code)
+                  );
+                  const flipDelay =
+                    slotCard && batchSize > 1 ? Math.max(0, idx - prevCount) * 0.11 : 0;
 
                   return (
-                    <div
-                      key={`slot-b${bi}-${idx}`}
-                      className={`${boards.length >= 3
-                          ? 'w-9 sm:w-10 md:w-[clamp(42px,6.8vh,56px)] aspect-[25/36]'
-                          : boards.length === 2
-                            ? 'w-8 md:w-11 aspect-[25/36]'
-                            : 'w-10 md:w-14 aspect-[25/36]'
-                        } rounded bg-surface-container-lowest/40 border border-outline-variant/20 flex flex-col items-center justify-center shadow-inner`}
-                    >
-                      <span className="font-label-fine text-[7px] md:text-[9px] uppercase tracking-widest text-primary/50">
-                        {isMultiBoard ? slotLabel[0] : slotLabel}
-                      </span>
-                    </div>
+                    <CommunityCardSlot
+                      key={`slot-${hand.hand_number}-b${bi}-${idx}`}
+                      card={slotCard}
+                      slotLabel={slotLabel}
+                      compactTag={isMultiBoard}
+                      size={isMultiBoard ? 'sm' : 'md'}
+                      dimsClass={slotDimsClass}
+                      flipDelay={flipDelay}
+                      highlighted={isHighlighted}
+                      isRabbit={Boolean(rabbitCard)}
+                    />
                   );
                 })}
               </div>
             );
           })}
         </div>
-      )}
+      ) : null}
     </div>
   );
 }

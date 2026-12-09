@@ -282,19 +282,27 @@ export function LobbyFlow() {
   const feltRef = useRef<HTMLDivElement>(null);
   const slot0Ref = useRef<HTMLDivElement>(null);
   const slot4Ref = useRef<HTMLDivElement>(null);
+  const introTimersRef = useRef<number[]>([]);
+
+  const clearIntroTimers = useCallback(() => {
+    introTimersRef.current.forEach((id) => window.clearTimeout(id));
+    introTimersRef.current = [];
+  }, []);
 
   const skipIntro = useCallback(() => {
+    clearIntroTimers();
     setIntroStage((prev) => (prev === 'done' ? prev : 'done'));
-  }, []);
+  }, [clearIntroTimers]);
 
   useEffect(() => {
     const paramRoom = new URLSearchParams(window.location.search).get('room');
     if (paramRoom) {
       setRoomCode(paramRoom.toUpperCase());
       setTab('join');
+      clearIntroTimers();
       setIntroStage('done');
     }
-  }, []);
+  }, [clearIntroTimers]);
 
   useLayoutEffect(() => {
     if (pendingStatus === 'pending' || introStage === 'done') return;
@@ -325,23 +333,30 @@ export function LobbyFlow() {
     return () => window.removeEventListener('resize', measure);
   }, [introStage, pendingStatus]);
 
-  useEffect(() => {
-    if (pendingStatus === 'pending' || introStage === 'done') return;
+  const isIntroDone = introStage === 'done';
 
-    const t1 = window.setTimeout(() => setIntroStage('flip'), 2000);
-    const t2 = window.setTimeout(() => setIntroStage('glide_left'), 4000);
-    const t3 = window.setTimeout(() => setIntroStage('sweep_right'), 4650);
-    const t4 = window.setTimeout(() => setIntroStage('panel'), 6000);
-    const t5 = window.setTimeout(() => setIntroStage('done'), 8000);
+  useEffect(() => {
+    if (pendingStatus === 'pending' || isIntroDone) {
+      clearIntroTimers();
+      return;
+    }
+
+    const safeAdvance = (next: IntroStage) => {
+      setIntroStage((prev) => (prev === 'done' ? 'done' : next));
+    };
+
+    introTimersRef.current = [
+      window.setTimeout(() => safeAdvance('flip'), 2000),
+      window.setTimeout(() => safeAdvance('glide_left'), 4000),
+      window.setTimeout(() => safeAdvance('sweep_right'), 4650),
+      window.setTimeout(() => safeAdvance('panel'), 6000),
+      window.setTimeout(() => safeAdvance('done'), 8000),
+    ];
 
     return () => {
-      window.clearTimeout(t1);
-      window.clearTimeout(t2);
-      window.clearTimeout(t3);
-      window.clearTimeout(t4);
-      window.clearTimeout(t5);
+      clearIntroTimers();
     };
-  }, [pendingStatus]);
+  }, [pendingStatus, isIntroDone, clearIntroTimers]);
 
   if (pendingStatus === 'pending') {
     return (

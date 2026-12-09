@@ -66,18 +66,18 @@ export function App() {
   const arenaVignetteStyle =
     tension === 'intense'
       ? {
-          backgroundImage:
-            'radial-gradient(circle at 50% 45%, rgba(242, 202, 80, 0.12) 0%, rgba(217, 95, 38, 0.08) 38%, rgba(5, 7, 11, 0.52) 78%)',
-        }
+        backgroundImage:
+          'radial-gradient(circle at 50% 45%, rgba(242, 202, 80, 0.12) 0%, rgba(217, 95, 38, 0.08) 38%, rgba(5, 7, 11, 0.52) 78%)',
+      }
       : tension === 'warm'
         ? {
-            backgroundImage:
-              'radial-gradient(circle at 50% 45%, rgba(242, 202, 80, 0.08) 0%, rgba(39, 78, 64, 0.10) 42%, rgba(8, 10, 15, 0.28) 78%)',
-          }
+          backgroundImage:
+            'radial-gradient(circle at 50% 45%, rgba(242, 202, 80, 0.08) 0%, rgba(39, 78, 64, 0.10) 42%, rgba(8, 10, 15, 0.28) 78%)',
+        }
         : {
-            backgroundImage:
-              'radial-gradient(circle at 50% 45%, rgba(39, 78, 64, 0.12) 0%, transparent 75%)',
-          };
+          backgroundImage:
+            'radial-gradient(circle at 50% 45%, rgba(39, 78, 64, 0.12) 0%, transparent 75%)',
+        };
 
   return (
     <div className="relative min-h-screen bg-surface-container-lowest text-on-surface select-none">

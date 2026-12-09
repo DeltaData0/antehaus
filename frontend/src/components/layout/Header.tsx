@@ -6,6 +6,7 @@ import { AntehausLogo } from '../shared/AntehausLogo';
 
 const MODE_LABELS: Record<string, string> = {
   holdem: "Texas Hold'em",
+  tictactoe: 'Tic-Tac-Toe',
   pineapple: 'Crazy Pineapple',
   double_pot: 'Double Pot',
   three_two_one: '3-2-1 Split',

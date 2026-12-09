@@ -77,7 +77,7 @@ export function SeatLayout() {
 
   const copyInvite = () => {
     const inviteUrl = `${window.location.origin}/?room=${room.room_id}`;
-    navigator.clipboard?.writeText(inviteUrl).catch(() => {});
+    navigator.clipboard?.writeText(inviteUrl).catch(() => { });
     pushToast(`Invite link copied for ${room.room_id}`, 'gold');
   };
 

@@ -17,6 +17,11 @@ const MODE_RULES: Record<GameModeName, ModeRuleSpec> = {
     flow: 'Standard Preflop -> Flop -> Turn -> River betting.',
     showdown: 'Best 5-card hand using 0, 1, or 2 hole cards.',
   },
+  tictactoe: {
+    deal: '2 private hole cards + 3x3 community grid (9 cards total).',
+    flow: 'Preflop Bet -> Flop opens 4 corners -> Turn opens 4 middle edges (hollow square) -> River opens the center card.',
+    showdown: 'Must use exact 2 hole cards + 3 community cards forming any straight Tic-Tac-Toe line (3 rows, 3 columns, or 2 diagonals).',
+  },
   double_pot: {
     deal: '2 private hole cards + 2 separate 5-card community boards.',
     flow: 'Standard Preflop -> Flop -> Turn -> River betting across both boards.',

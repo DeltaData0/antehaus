@@ -72,25 +72,28 @@ export function RouletteSuitTray({
       </div>
 
       {pickedMeta ? (
-        <div className="py-1.5 px-3 rounded-lg bg-surface-container-high border border-primary/40 flex items-center gap-2 text-xs">
-          <span className={`text-lg leading-none ${pickedMeta.colorClass}`}>{pickedMeta.symbol}</span>
+        <div className="py-1.5 px-3 rounded-lg bg-surface-container-high border border-primary/40 flex items-center justify-center gap-2 text-xs w-full">
+          <span className={`text-xl leading-none select-none ${pickedMeta.colorClass}`}>
+            {pickedMeta.symbol}
+          </span>
           <span className="text-on-surface font-medium">
-            Locked in <strong className="text-primary">{pickedMeta.label}</strong> — waiting for table...
+            Locked — waiting for table...
           </span>
         </div>
       ) : (
-        <div className="grid grid-cols-4 gap-1.5 w-full">
+        <div className="grid grid-cols-4 gap-2 w-full">
           {SUIT_OPTIONS.map((opt) => (
             <button
               key={opt.suit}
               type="button"
               disabled={frozen}
+              aria-label={opt.label}
+              title={opt.label}
               onClick={() => submitRouletteSuit(opt.suit)}
-              className={`flex flex-col items-center justify-center py-1.5 px-2.5 rounded-lg bg-surface-container-high hover:bg-surface-bright border border-outline-variant/40 ${opt.borderHover} transition-all disabled:opacity-40`}
+              className={`flex items-center justify-center min-h-[48px] sm:min-h-[54px] py-2 px-3 rounded-lg bg-surface-container-high hover:bg-surface-bright border border-outline-variant/40 ${opt.borderHover} transition-all active:scale-95 disabled:opacity-40`}
             >
-              <span className={`text-xl leading-none ${opt.colorClass}`}>{opt.symbol}</span>
-              <span className="font-label-fine text-[9px] uppercase tracking-wider text-on-surface-variant mt-0.5">
-                {opt.label}
+              <span className={`text-2xl sm:text-3xl leading-none select-none ${opt.colorClass}`}>
+                {opt.symbol}
               </span>
             </button>
           ))}
