@@ -53,7 +53,7 @@ export function ActionConsole() {
   const isAllInSlider = betAmount >= maxRaise;
 
   return (
-    <div className="fixed bottom-2 md:bottom-3 left-1/2 -translate-x-1/2 md:translate-x-0 md:left-auto md:right-4 z-40 flex flex-col gap-space-xs bg-surface-container-lowest/90 backdrop-blur-xl p-2 md:p-space-sm rounded-xl shadow-[0_16px_40px_rgba(0,0,0,0.9)] w-[calc(100vw-1rem)] md:w-[330px] max-w-[380px] border border-outline-variant/30">
+    <div className="fixed bottom-1.5 md:bottom-3 left-1/2 -translate-x-1/2 md:translate-x-0 md:left-auto md:right-4 z-40 flex flex-col gap-1 md:gap-space-xs bg-surface-container-lowest/90 backdrop-blur-xl p-1.5 md:p-space-sm rounded-xl shadow-[0_16px_40px_rgba(0,0,0,0.9)] w-[calc(100vw-0.75rem)] md:w-[330px] max-w-[380px] border border-outline-variant/30">
       {/* Quick Bet Shortcuts */}
       <div className="grid grid-cols-4 gap-1.5">
         {[
@@ -114,7 +114,7 @@ export function ActionConsole() {
           type="button"
           disabled={isPaused}
           onClick={() => sendBetAction('fold')}
-          className="py-2.5 px-space-sm rounded bg-surface-container hover:bg-error-container text-error hover:text-on-error-container font-label-action text-xs font-bold transition-all uppercase tracking-wider flex flex-col items-center justify-center disabled:opacity-40"
+          className="py-2 md:py-2.5 px-space-sm rounded bg-surface-container hover:bg-error-container text-error hover:text-on-error-container font-label-action text-xs font-bold transition-all uppercase tracking-wider flex flex-col items-center justify-center disabled:opacity-40"
         >
           <span>Fold</span>
         </button>
@@ -124,7 +124,7 @@ export function ActionConsole() {
             type="button"
             disabled={isPaused}
             onClick={() => sendBetAction('check')}
-            className="py-2.5 px-space-sm rounded bg-secondary-container hover:bg-secondary text-secondary-fixed hover:text-on-secondary font-label-action text-xs font-bold transition-all uppercase tracking-wider flex flex-col items-center justify-center shadow-md disabled:opacity-40"
+            className="py-2 md:py-2.5 px-space-sm rounded bg-secondary-container hover:bg-secondary text-secondary-fixed hover:text-on-secondary font-label-action text-xs font-bold transition-all uppercase tracking-wider flex flex-col items-center justify-center shadow-md disabled:opacity-40"
           >
             <span>Check</span>
           </button>
@@ -133,7 +133,7 @@ export function ActionConsole() {
             type="button"
             disabled={isPaused || !canCall}
             onClick={() => sendBetAction('call')}
-            className="py-2.5 px-space-sm rounded bg-secondary-container hover:bg-secondary text-secondary-fixed hover:text-on-secondary font-label-action text-xs font-bold transition-all uppercase tracking-wider flex flex-col items-center justify-center shadow-md disabled:opacity-40"
+            className="py-2 md:py-2.5 px-space-sm rounded bg-secondary-container hover:bg-secondary text-secondary-fixed hover:text-on-secondary font-label-action text-xs font-bold transition-all uppercase tracking-wider flex flex-col items-center justify-center shadow-md disabled:opacity-40"
           >
             <span>Call {turn.to_call.toLocaleString()}</span>
           </button>
@@ -147,7 +147,7 @@ export function ActionConsole() {
               ? sendBetAction('all_in')
               : sendBetAction('raise', betAmount)
           }
-          className="py-2.5 px-space-sm rounded bg-primary-container hover:bg-primary text-on-primary font-label-action text-xs font-bold transition-all uppercase tracking-wider flex flex-col items-center justify-center shadow-lg disabled:opacity-40"
+          className="py-2 md:py-2.5 px-space-sm rounded bg-primary-container hover:bg-primary text-on-primary font-label-action text-xs font-bold transition-all uppercase tracking-wider flex flex-col items-center justify-center shadow-lg disabled:opacity-40"
         >
           <span>
             {!canRaise && canAllIn

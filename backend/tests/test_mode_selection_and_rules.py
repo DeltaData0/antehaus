@@ -98,7 +98,7 @@ def test_dealer_winner_random_and_polling_selection_policies() -> None:
     room.settings = room.settings.copy_with({"mode_selection_policy": "random", "mode_category_filter": "multimodes"})
     _run(orch.start_hand(room))
     assert room.status == RoomStatus.PLAYING
-    assert room.game_mode in ("pokerpatti", "five55", "seven77", "nine99")
+    assert room.game_mode in ("pokerpatti", "poker21", "five55", "seven77", "nine99")
 
 
 def test_mode_announcement_popup_waits_before_deal() -> None:

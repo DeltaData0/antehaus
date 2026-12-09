@@ -139,6 +139,22 @@ class MessageRouter:
                 await self._send_error(websocket, "BLACKJACK_ERROR", err)
             return
 
+        if msg_type == "player:roulette_suit":
+            ok, err = await self.orchestrator.handle_roulette_suit(
+                room, player_id, str(payload.get("suit", ""))
+            )
+            if not ok:
+                await self._send_error(websocket, "ROULETTE_ERROR", err)
+            return
+
+        if msg_type == "player:select_kill_card":
+            ok, err = await self.orchestrator.handle_kill_card_selection(
+                room, player_id, payload.get("rank")
+            )
+            if not ok:
+                await self._send_error(websocket, "KILL_CARD_ERROR", err)
+            return
+
         if msg_type == "player:sit_out":
             player = room.players.get(player_id)
             if not player or player.seat_index is None:
@@ -410,6 +426,14 @@ class MessageRouter:
             ok, err = await self.orchestrator.show_player_cards(room, player_id)
             if not ok:
                 await self._send_error(websocket, "SHOW_CARDS_ERROR", err)
+            return
+
+        if msg_type == "player:tease_cards":
+            ok, err = await self.orchestrator.handle_tease_cards(
+                room, player_id, payload.get("card_codes", [])
+            )
+            if not ok:
+                await self._send_error(websocket, "TEASE_CARDS_ERROR", err)
             return
 
         if msg_type == "chat:send":

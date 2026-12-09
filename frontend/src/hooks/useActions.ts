@@ -41,6 +41,14 @@ export function useActions() {
     wsClient.send('player:blackjack_action', { action });
   }, []);
 
+  const submitRouletteSuit = useCallback((suit: 's' | 'h' | 'd' | 'c') => {
+    wsClient.send('player:roulette_suit', { suit });
+  }, []);
+
+  const selectKillCard = useCallback((rank: number) => {
+    wsClient.send('player:select_kill_card', { rank });
+  }, []);
+
   const voteRabbit = useCallback(
     (vote: boolean) => {
       setMyRabbitVote(vote);
@@ -55,6 +63,10 @@ export function useActions() {
 
   const showCards = useCallback(() => {
     wsClient.send('player:show_cards', {});
+  }, []);
+
+  const teaseCards = useCallback((cardCodes: string[]) => {
+    wsClient.send('player:tease_cards', { card_codes: cardCodes });
   }, []);
 
   const toggleSitOut = useCallback((sittingOut: boolean) => {
@@ -136,9 +148,12 @@ export function useActions() {
     updatePartition321Draft,
     submitDraw,
     submitBlackjackAction,
+    submitRouletteSuit,
+    selectKillCard,
     voteRabbit,
     requestRebuy,
     showCards,
+    teaseCards,
     toggleSitOut,
     selectModeForHand,
     castModePollVote,

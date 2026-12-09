@@ -22,7 +22,8 @@ export type RoomStatus =
   | 'rabbit_vote'
   | 'between_hands'
   | 'mode_select'
-  | 'mode_announce';
+  | 'mode_announce'
+  | 'kill_card_select';
 
 export type GameModeName =
   | 'holdem'
@@ -40,7 +41,11 @@ export type GameModeName =
   | 'nine99'
   | 'five_card_draw'
   | 'joker_holdem'
-  | 'blackjack_mayhem';
+  | 'blackjack_mayhem'
+  | 'roulette_flop'
+  | 'kill_card';
+
+export type FeltTheme = 'emerald' | 'obsidian' | 'burgundy';
 
 export type ModeSelectionPolicy = 'host' | 'random' | 'dealer' | 'winner' | 'polling';
 
@@ -80,7 +85,10 @@ export type TimerKind =
   | 'reveal'
   | 'rabbit_vote'
   | 'mode_select'
-  | 'mode_announce';
+  | 'mode_announce'
+  | 'kill_card_select'
+  | 'roulette_suit'
+  | 'roulette_reveal';
 
 export interface RoomSettings {
   small_blind: number;
@@ -106,6 +114,7 @@ export interface PlayerProjection {
   display_name: string;
   seat_index: number | null;
   stack: number;
+  total_buy_in?: number;
   pending_stack_delta: number;
   status: PlayerStatus;
   card_count: number;
@@ -118,6 +127,8 @@ export interface PlayerProjection {
   pending_rebuy_request: number | null;
   pending_balance_proposal?: number | null;
   has_acted_intermediate: boolean;
+  chosen_suit?: 's' | 'h' | 'd' | 'c' | null;
+  teased_cards?: Card[];
   hole_cards?: Card[];
   tp_hand?: Card[];
   he_hand?: Card[];
@@ -208,6 +219,28 @@ export interface BlackjackInfo {
   can_hit: boolean;
 }
 
+export interface RoulettePlayerResult {
+  suit: 's' | 'h' | 'd' | 'c';
+  matches: number;
+  outcome: 'fold_penalty' | 'safe' | 'bounty_win' | 'flush_win';
+  pot_paid: number;
+  bounty_delta: number;
+}
+
+export interface RouletteInfo {
+  my_suit: 's' | 'h' | 'd' | 'c' | null;
+  votes_revealed: boolean;
+  votes: Record<string, 's' | 'h' | 'd' | 'c'>;
+  revealed_count: number;
+  results: Record<string, RoulettePlayerResult> | null;
+}
+
+export interface KillSelectionState {
+  dealer_id: string;
+  dealer_name: string;
+  ranks: number[];
+}
+
 export interface HandProjection {
   hand_number: number;
   mode: GameModeName;
@@ -219,6 +252,8 @@ export interface HandProjection {
   active_player_id: string | null;
   turn_info: TurnInfo | null;
   blackjack_info?: BlackjackInfo | null;
+  kill_rank?: number | null;
+  roulette_info?: RouletteInfo | null;
   hero_hint: string | null;
   showdown_result: ShowdownPayload | null;
   reveal_stage_index?: number | null;
@@ -269,6 +304,7 @@ export interface RoomProjection {
   available_modes?: ModeMeta[];
   mode_categories?: CategoryMeta[];
   mode_selection?: ModeSelectionState | null;
+  kill_selection?: KillSelectionState | null;
 }
 
 export interface SessionCredentials {

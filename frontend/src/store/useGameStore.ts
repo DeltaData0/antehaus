@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import {
   Card,
   ChatMessage,
+  FeltTheme,
   KnockApplicant,
   RebuyApplicant,
   RoomProjection,
@@ -10,6 +11,35 @@ import {
   ToastNotice,
 } from './types';
 import { clearStoredSession, loadStoredSession, saveStoredSession } from '../ws/protocol';
+
+const FELT_STORAGE_KEY = 'antehaus_felt_theme';
+
+function loadInitialFeltTheme(): FeltTheme {
+  try {
+    const saved = localStorage.getItem(FELT_STORAGE_KEY);
+    if (saved === 'emerald' || saved === 'obsidian' || saved === 'burgundy') {
+      return saved;
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return 'emerald';
+}
+
+export interface SeatBadge {
+  label: string;
+  tone: 'gold' | 'emerald' | 'error' | 'neutral';
+  sticky?: boolean;
+}
+
+export interface ChipFlightItem {
+  id: string;
+  fromId: string; // player_id or 'pot'
+  toId: string; // 'pot' or player_id
+  amount: number;
+}
+
+export type PreActionChoice = 'none' | 'check_fold' | 'call_any' | 'auto_stand';
 
 interface GameStoreState {
   connected: boolean;
@@ -31,11 +61,17 @@ interface GameStoreState {
   hostDrawerOpen: boolean;
   logDrawerOpen: boolean;
   rebuyModalOpen: boolean;
+  ledgerModalOpen: boolean;
+  modesModalOpen: boolean;
+  feltTheme: FeltTheme;
   muted: boolean;
   myRabbitVote: boolean | null;
   chatMessages: ChatMessage[];
   toasts: ToastNotice[];
   lastError: string | null;
+  seatBadges: Record<string, SeatBadge>;
+  chipFlights: ChipFlightItem[];
+  preAction: PreActionChoice;
 
   // Actions
   setConnected: (connected: boolean, reconnecting?: boolean) => void;
@@ -54,12 +90,20 @@ interface GameStoreState {
   setHostDrawerOpen: (open: boolean) => void;
   setLogDrawerOpen: (open: boolean) => void;
   setRebuyModalOpen: (open: boolean) => void;
+  setLedgerModalOpen: (open: boolean) => void;
+  setModesModalOpen: (open: boolean) => void;
+  setFeltTheme: (theme: FeltTheme) => void;
   toggleMuted: () => void;
   setMyRabbitVote: (vote: boolean | null) => void;
   addChatMessage: (msg: ChatMessage) => void;
   pushToast: (message: string, kind?: 'info' | 'gold' | 'error') => void;
   dismissToast: (id: string) => void;
   setError: (err: string | null) => void;
+  setSeatBadge: (playerId: string, badge: SeatBadge) => void;
+  clearSeatBadges: (keepSticky?: boolean) => void;
+  enqueueChipFlights: (items: Array<{ fromId: string; toId: string; amount: number }>) => void;
+  removeChipFlight: (id: string) => void;
+  setPreAction: (choice: PreActionChoice) => void;
   resetAll: () => void;
 }
 
@@ -83,11 +127,17 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
   hostDrawerOpen: false,
   logDrawerOpen: false,
   rebuyModalOpen: false,
+  ledgerModalOpen: false,
+  modesModalOpen: false,
+  feltTheme: loadInitialFeltTheme(),
   muted: false,
   myRabbitVote: null,
   chatMessages: [],
   toasts: [],
   lastError: null,
+  seatBadges: {},
+  chipFlights: [],
+  preAction: 'none',
 
   setConnected: (connected, reconnecting = false) => set({ connected, reconnecting }),
 
@@ -103,6 +153,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
   setPendingStatus: (pendingStatus) => set({ pendingStatus }),
 
   applyRoomState: (room) => {
+    const prevRoom = get().room;
     const currentSession = get().session;
     const myPlayer = currentSession
       ? room.players.find((p) => p.player_id === currentSession.playerId)
@@ -113,6 +164,76 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       myPlayer && myPlayer.seat_index !== null
         ? 'none'
         : get().pendingStatus;
+
+    const sameHand =
+      prevRoom?.hand && room.hand && prevRoom.hand.hand_number === room.hand.hand_number;
+    const phaseChanged = Boolean(sameHand && prevRoom?.hand?.phase !== room.hand?.phase);
+    const newHand = Boolean(room.hand && (!prevRoom?.hand || prevRoom.hand.hand_number !== room.hand.hand_number));
+
+    let nextBadges = get().seatBadges;
+    if (newHand || !room.hand) {
+      nextBadges = {};
+    } else if (phaseChanged) {
+      nextBadges = Object.fromEntries(
+        Object.entries(nextBadges).filter(([, b]) => b.sticky)
+      );
+    }
+
+    const queuedFlights: Array<{ fromId: string; toId: string; amount: number }> = [];
+    if (phaseChanged && prevRoom) {
+      const anySwept = prevRoom.players.some(
+        (prevP) =>
+          prevP.current_bet > 0 &&
+          (room.players.find((np) => np.player_id === prevP.player_id)?.current_bet ?? 0) === 0
+      );
+      if (anySwept) {
+        for (const prevP of prevRoom.players) {
+          if (prevP.current_bet > 0) {
+            queuedFlights.push({
+              fromId: prevP.player_id,
+              toId: 'pot',
+              amount: prevP.current_bet,
+            });
+          }
+        }
+      }
+    }
+
+    if (
+      room.hand?.phase === 'reveal' &&
+      room.hand.current_reveal_stage &&
+      (prevRoom?.hand?.phase !== 'reveal' ||
+        prevRoom?.hand?.reveal_stage_index !== room.hand.reveal_stage_index)
+    ) {
+      for (const [pid, amt] of Object.entries(room.hand.current_reveal_stage.payouts)) {
+        if (amt > 0) {
+          queuedFlights.push({ fromId: 'pot', toId: pid, amount: amt });
+        }
+      }
+    } else if (
+      room.hand?.phase === 'showdown' &&
+      room.hand.showdown_result &&
+      prevRoom?.hand?.phase !== 'showdown' &&
+      prevRoom?.hand?.phase !== 'reveal'
+    ) {
+      for (const [pid, amt] of Object.entries(room.hand.showdown_result.total_payouts)) {
+        if (amt > 0) {
+          queuedFlights.push({ fromId: 'pot', toId: pid, amount: amt });
+        }
+      }
+    }
+
+    let nextPreAction = get().preAction;
+    if (
+      newHand ||
+      phaseChanged ||
+      !room.hand ||
+      room.status !== 'playing' ||
+      myPlayer?.status === 'folded' ||
+      myPlayer?.status === 'sitting_out'
+    ) {
+      nextPreAction = 'none';
+    }
 
     set({
       room,
@@ -125,7 +246,13 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       timerTargetPlayerId: room.timer.target_player_id,
       timerSyncedAt: Date.now(),
       myRabbitVote: room.status === 'rabbit_vote' ? get().myRabbitVote : null,
+      seatBadges: nextBadges,
+      preAction: nextPreAction,
     });
+
+    if (queuedFlights.length > 0) {
+      get().enqueueChipFlights(queuedFlights);
+    }
   },
 
   setMyCards: (myCards) => set({ myCards }),
@@ -151,6 +278,16 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
   setHostDrawerOpen: (hostDrawerOpen) => set({ hostDrawerOpen }),
   setLogDrawerOpen: (logDrawerOpen) => set({ logDrawerOpen }),
   setRebuyModalOpen: (rebuyModalOpen) => set({ rebuyModalOpen }),
+  setLedgerModalOpen: (ledgerModalOpen) => set({ ledgerModalOpen }),
+  setModesModalOpen: (modesModalOpen) => set({ modesModalOpen }),
+  setFeltTheme: (feltTheme) => {
+    try {
+      localStorage.setItem(FELT_STORAGE_KEY, feltTheme);
+    } catch {
+      // ignore storage errors
+    }
+    set({ feltTheme });
+  },
   toggleMuted: () => set((s) => ({ muted: !s.muted })),
   setMyRabbitVote: (myRabbitVote) => set({ myRabbitVote }),
 
@@ -170,6 +307,29 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
 
   setError: (lastError) => set({ lastError }),
 
+  setSeatBadge: (playerId, badge) =>
+    set((s) => ({ seatBadges: { ...s.seatBadges, [playerId]: badge } })),
+
+  clearSeatBadges: (keepSticky = true) =>
+    set((s) => ({
+      seatBadges: keepSticky
+        ? Object.fromEntries(Object.entries(s.seatBadges).filter(([, b]) => b.sticky))
+        : {},
+    })),
+
+  enqueueChipFlights: (items) => {
+    const stamped = items.map((item, idx) => ({
+      ...item,
+      id: `${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
+    }));
+    set((s) => ({ chipFlights: [...s.chipFlights.slice(-16), ...stamped] }));
+  },
+
+  removeChipFlight: (id) =>
+    set((s) => ({ chipFlights: s.chipFlights.filter((f) => f.id !== id) })),
+
+  setPreAction: (preAction) => set({ preAction }),
+
   resetAll: () => {
     clearStoredSession();
     set({
@@ -183,6 +343,9 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       isPaused: false,
       myRabbitVote: null,
       lastError: null,
+      seatBadges: {},
+      chipFlights: [],
+      preAction: 'none',
     });
   },
 }));

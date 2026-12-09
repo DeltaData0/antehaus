@@ -7,11 +7,13 @@ from engine.hilo_holdem import HiLoHoldemMode
 from engine.hilo_omaha import HiLoOmahaMode
 from engine.holdem import TexasHoldemMode
 from engine.joker_holdem import JokerHoldemMode
+from engine.kill_card import KillCardMode
 from engine.nine99 import Nine99Mode
 from engine.omaha import OmahaMode
 from engine.pineapple import CrazyPineappleMode
 from engine.poker21 import Poker21Mode
 from engine.pokerpatti import PokerPattiMode
+from engine.roulette_flop import RouletteFlopMode
 from engine.seven77 import Seven77Mode
 from engine.seven_card_double import SevenCardDoubleMode
 from engine.three_two_one import ThreeTwoOneMode
@@ -43,6 +45,8 @@ _REGISTRY: dict[str, type[GameMode]] = {
     Nine99Mode.name: Nine99Mode,
     FiveCardDrawMode.name: FiveCardDrawMode,
     BlackjackMayhemMode.name: BlackjackMayhemMode,
+    RouletteFlopMode.name: RouletteFlopMode,
+    KillCardMode.name: KillCardMode,
 }
 
 

@@ -18,16 +18,28 @@ const MODE_LABELS: Record<string, string> = {
   joker_holdem: "Joker Hold'em",
 };
 
+import { FeltTheme } from '../../store/types';
+
+const FELT_OPTIONS: Array<{ id: FeltTheme; label: string; dotClass: string }> = [
+  { id: 'emerald', label: 'Classic Emerald', dotClass: 'bg-[#163f31]' },
+  { id: 'obsidian', label: 'Obsidian Velvet', dotClass: 'bg-[#232732]' },
+  { id: 'burgundy', label: 'Burgundy VIP', dotClass: 'bg-[#4d1a24]' },
+];
+
 export function Header() {
   const room = useGameStore((s) => s.room);
   const session = useGameStore((s) => s.session);
   const muted = useGameStore((s) => s.muted);
   const toggleMuted = useGameStore((s) => s.toggleMuted);
+  const feltTheme = useGameStore((s) => s.feltTheme);
+  const setFeltTheme = useGameStore((s) => s.setFeltTheme);
   const setHostDrawerOpen = useGameStore((s) => s.setHostDrawerOpen);
+  const setLedgerModalOpen = useGameStore((s) => s.setLedgerModalOpen);
   const pushToast = useGameStore((s) => s.pushToast);
 
   const { pauseGame, resumeGame, startHand } = useActions();
   const [copied, setCopied] = useState(false);
+  const [themeOpen, setThemeOpen] = useState(false);
 
   if (!room) return null;
 
@@ -111,6 +123,44 @@ export function Header() {
         </div>
 
         <div className="flex items-center gap-1 md:gap-space-sm flex-shrink-0">
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setThemeOpen((v) => !v)}
+              title="Felt Theme"
+              className="h-7 px-1.5 md:h-8 md:px-2 flex items-center gap-1 rounded bg-surface-container hover:bg-surface-container-high text-on-surface-variant hover:text-on-surface transition-colors border border-outline-variant/30"
+            >
+              <span
+                className={`w-3 h-3 rounded-full border border-primary/60 ${
+                  FELT_OPTIONS.find((f) => f.id === feltTheme)?.dotClass ?? 'bg-[#163f31]'
+                }`}
+              />
+              <MaterialIcon name="palette" className="text-[15px] hidden sm:inline" />
+            </button>
+            {themeOpen && (
+              <div className="absolute right-0 mt-1.5 w-44 rounded-xl bg-surface-container-lowest/95 backdrop-blur-xl border border-outline-variant/40 shadow-[0_14px_36px_rgba(0,0,0,0.9)] p-1.5 z-50 flex flex-col gap-1">
+                {FELT_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => {
+                      setFeltTheme(opt.id);
+                      setThemeOpen(false);
+                    }}
+                    className={`w-full px-2.5 py-1.5 rounded-lg flex items-center gap-2 text-left text-xs font-label-action transition-colors ${
+                      feltTheme === opt.id
+                        ? 'bg-primary text-on-primary font-bold'
+                        : 'hover:bg-surface-container text-on-surface-variant'
+                    }`}
+                  >
+                    <span className={`w-3 h-3 rounded-full border border-white/30 ${opt.dotClass}`} />
+                    <span>{opt.label}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
           <button
             type="button"
             onClick={toggleMuted}
@@ -171,12 +221,14 @@ export function Header() {
           )}
 
           <div className="hidden sm:block h-4 w-px bg-outline-variant/60 ml-0.5" />
-          <div
-            title={session?.displayName ?? 'Player'}
-            className="w-7 h-7 md:w-8 md:h-8 rounded-full bg-surface-container-high flex items-center justify-center ring-1 ring-primary/40 font-label-action text-[10px] md:text-xs text-primary font-bold"
+          <button
+            type="button"
+            onClick={() => setLedgerModalOpen(true)}
+            title="View Session Ledger"
+            className="w-7 h-7 md:w-8 md:h-8 rounded-full bg-surface-container-high hover:bg-surface-bright flex items-center justify-center ring-1 ring-primary/40 hover:ring-primary font-label-action text-[10px] md:text-xs text-primary font-bold transition-all"
           >
             {initials}
-          </div>
+          </button>
         </div>
       </div>
     </header>
