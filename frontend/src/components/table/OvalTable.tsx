@@ -28,11 +28,11 @@ export function OvalTable({ children }: OvalTableProps) {
     hand?.phase === 'draw' ||
     hand?.phase === 'blackjack_hit';
 
-  // On desktop horizontal ovals, anchor 3-board / picking phases near the top of the felt;
-  // on tall mobile portrait ovals, keep centered with bottom clearance so boards don't hug the top rail.
+  // On desktop horizontal ovals, anchor 3-board / picking phases cleanly at the top while reserving bottom space for Hero's hole cards;
+  // on tall mobile portrait ovals, center with generous bottom clearance so boards never sit behind Hero's hole cards.
   const feltAlignClass =
     isThreeBoards || isPickingPhase
-      ? 'justify-center pb-16 md:justify-start md:pt-4 md:pb-24'
+      ? 'justify-center pt-2 pb-20 md:justify-start md:pt-3 md:pb-24'
       : 'justify-center pb-10 md:pb-16';
 
   const spotlightBackground =
@@ -57,7 +57,7 @@ export function OvalTable({ children }: OvalTableProps) {
         : 'border-primary/10';
 
   return (
-    <div className="relative w-full max-w-[340px] md:max-w-[1140px] h-full min-h-[320px] md:min-h-[280px] max-h-[390px] md:max-h-[520px] rounded-[60px] md:rounded-[240px] aspect-[3/4] md:aspect-auto bg-surface-container-high p-[10px] md:p-[18px] shadow-[0_25px_60px_rgba(0,0,0,0.85)] flex items-center justify-center transition-all">
+    <div className="relative w-full max-w-[340px] md:max-w-[1140px] h-full min-h-[320px] md:min-h-[280px] max-h-none md:max-h-[520px] rounded-[60px] md:rounded-[240px] bg-surface-container-high p-[10px] md:p-[18px] shadow-[0_25px_60px_rgba(0,0,0,0.85)] flex items-center justify-center transition-all">
       {/* Dark Charcoal Padded Armrest Rail */}
       <div className="w-full h-full rounded-[50px] md:rounded-[222px] bg-surface-container-low p-[8px] md:p-[12px] flex items-center justify-center relative shadow-[inset_0_2px_8px_rgba(0,0,0,0.9)]">
         {/* Gold Hairline Rail Inlay Track */}

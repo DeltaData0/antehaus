@@ -42,17 +42,19 @@ export function CommunityBoard() {
   const activeStage =
     hand?.phase === 'reveal' || hand?.phase === 'showdown' ? hand.current_reveal_stage : null;
   const highlightCodes = new Set(activeStage?.winning_card_codes ?? []);
+  const threeBoardSizeClass = '!w-9 sm:!w-10 md:!w-[clamp(42px,6.8vh,56px)]';
+  const twoBoardSizeClass = '!w-8 md:!w-11';
   const cardSizeClass =
     boards.length >= 3
-      ? '!w-6 md:!w-8'
+      ? threeBoardSizeClass
       : boards.length === 2
-        ? '!w-8 md:!w-11'
+        ? twoBoardSizeClass
         : '';
 
   return (
     <div
       className={`relative z-10 flex flex-col items-center ${
-        boards.length >= 3 ? 'gap-0.5' : 'gap-1 md:gap-space-sm'
+        boards.length >= 3 ? 'gap-1 md:gap-1.5' : 'gap-1 md:gap-space-sm'
       }`}
     >
       <div className="flex items-center gap-2 flex-wrap justify-center">
@@ -77,7 +79,7 @@ export function CommunityBoard() {
       {!hideCommunitySlots && (
         <div
           className={`flex flex-col items-center ${
-            boards.length >= 3 ? 'gap-0.5 md:gap-1' : 'gap-1 md:gap-1.5'
+            boards.length >= 3 ? 'gap-1 md:gap-1.5' : 'gap-1 md:gap-1.5'
           } mt-0.5`}
         >
           {boards.map((boardCards, bi) => {
@@ -145,7 +147,7 @@ export function CommunityBoard() {
                     <div
                       key={`slot-b${bi}-${idx}`}
                       className={`${boards.length >= 3
-                          ? 'w-6 md:w-8 aspect-[25/36]'
+                          ? 'w-9 sm:w-10 md:w-[clamp(42px,6.8vh,56px)] aspect-[25/36]'
                           : boards.length === 2
                             ? 'w-8 md:w-11 aspect-[25/36]'
                             : 'w-10 md:w-14 aspect-[25/36]'

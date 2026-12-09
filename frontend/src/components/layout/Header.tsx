@@ -35,6 +35,8 @@ export function Header() {
   const setFeltTheme = useGameStore((s) => s.setFeltTheme);
   const setHostDrawerOpen = useGameStore((s) => s.setHostDrawerOpen);
   const setLedgerModalOpen = useGameStore((s) => s.setLedgerModalOpen);
+  const activeHeaderPanel = useGameStore((s) => s.activeHeaderPanel);
+  const setActiveHeaderPanel = useGameStore((s) => s.setActiveHeaderPanel);
   const pushToast = useGameStore((s) => s.pushToast);
 
   const { pauseGame, resumeGame, startHand } = useActions();
@@ -123,10 +125,48 @@ export function Header() {
         </div>
 
         <div className="flex items-center gap-1 md:gap-space-sm flex-shrink-0">
+          <button
+            type="button"
+            onClick={() => {
+              setThemeOpen(false);
+              setActiveHeaderPanel(activeHeaderPanel === 'history' ? 'none' : 'history');
+            }}
+            title="Session Log"
+            className={`h-7 px-1.5 md:h-8 md:px-2.5 flex items-center gap-1 rounded border transition-colors ${
+              activeHeaderPanel === 'history'
+                ? 'bg-primary text-on-primary border-primary font-bold'
+                : 'bg-surface-container hover:bg-surface-container-high text-on-surface-variant hover:text-on-surface border-outline-variant/30'
+            }`}
+          >
+            <MaterialIcon name="history" className="text-[17px]" />
+            <span className="hidden md:inline font-label-action text-label-action uppercase tracking-wider">
+              Log
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setThemeOpen(false);
+              setActiveHeaderPanel(activeHeaderPanel === 'chat' ? 'none' : 'chat');
+            }}
+            title="Table Chat"
+            className={`h-7 w-7 md:h-8 md:w-8 flex items-center justify-center rounded border transition-colors ${
+              activeHeaderPanel === 'chat'
+                ? 'bg-primary text-on-primary border-primary'
+                : 'bg-surface-container hover:bg-surface-container-high text-on-surface-variant hover:text-on-surface border-outline-variant/30'
+            }`}
+          >
+            <MaterialIcon name="chat_bubble" className="text-[16px]" />
+          </button>
+
           <div className="relative">
             <button
               type="button"
-              onClick={() => setThemeOpen((v) => !v)}
+              onClick={() => {
+                setActiveHeaderPanel('none');
+                setThemeOpen((v) => !v);
+              }}
               title="Felt Theme"
               className="h-7 px-1.5 md:h-8 md:px-2 flex items-center gap-1 rounded bg-surface-container hover:bg-surface-container-high text-on-surface-variant hover:text-on-surface transition-colors border border-outline-variant/30"
             >

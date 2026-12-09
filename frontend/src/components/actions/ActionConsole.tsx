@@ -66,9 +66,10 @@ export function ActionConsole() {
             type="button"
             disabled={isPaused || !canRaise}
             onClick={() => setBetAmount(item.val)}
-            className="py-1 px-1 rounded bg-surface-container hover:bg-surface-container-high text-on-surface-variant hover:text-on-surface font-label-action text-[10px] transition-colors text-center disabled:opacity-40"
+            title={`${item.label}: $${item.val.toLocaleString()}`}
+            className="py-0.5 px-1 rounded bg-surface-container hover:bg-surface-container-high text-on-surface-variant hover:text-on-surface font-label-action text-[10px] leading-tight transition-colors text-center disabled:opacity-40"
           >
-            {item.label} <span className="block text-[9px] opacity-70">{item.val.toLocaleString()}</span>
+            {item.label}
           </button>
         ))}
 
@@ -76,14 +77,15 @@ export function ActionConsole() {
           type="button"
           disabled={isPaused || (!canRaise && !canAllIn)}
           onClick={() => setBetAmount(maxRaise)}
-          className="py-1 px-1 rounded bg-surface-container hover:bg-surface-container-high text-primary hover:text-primary-fixed font-label-action text-[10px] transition-colors text-center font-bold disabled:opacity-40"
+          title={`ALL-IN: $${maxRaise.toLocaleString()}`}
+          className="py-0.5 px-1 rounded bg-surface-container hover:bg-surface-container-high text-primary hover:text-primary-fixed font-label-action text-[10px] leading-tight transition-colors text-center font-bold disabled:opacity-40"
         >
-          ALL-IN <span className="block text-[9px] opacity-70">{maxRaise.toLocaleString()}</span>
+          ALL-IN
         </button>
       </div>
 
       {/* Interactive Bet Slider & Numeric Readout */}
-      <div className="flex items-center gap-space-sm py-1">
+      <div className="flex items-center gap-space-sm py-0.5">
         <input
           type="range"
           min={minRaise}

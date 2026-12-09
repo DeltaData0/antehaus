@@ -277,6 +277,18 @@ class GameOrchestrator:
                 "side_pots": [sp.to_dict() for sp in pots],
                 "active_player_id": active_pid,
                 "turn_info": turn_info,
+                "betting_info": (
+                    {
+                        "current_bet": hand.betting.current_bet,
+                        "my_to_call": (
+                            max(0, hand.betting.current_bet - viewer.current_bet)
+                            if viewer is not None and viewer.status in (PlayerStatus.SEATED, PlayerStatus.ALL_IN)
+                            else 0
+                        ),
+                    }
+                    if hand.betting is not None
+                    else None
+                ),
                 "blackjack_info": blackjack_info,
                 "kill_rank": hand.kill_rank,
                 "roulette_info": (

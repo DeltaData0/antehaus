@@ -241,6 +241,11 @@ export interface KillSelectionState {
   ranks: number[];
 }
 
+export interface BettingInfo {
+  current_bet: number;
+  my_to_call: number;
+}
+
 export interface HandProjection {
   hand_number: number;
   mode: GameModeName;
@@ -251,6 +256,7 @@ export interface HandProjection {
   side_pots: SidePot[];
   active_player_id: string | null;
   turn_info: TurnInfo | null;
+  betting_info?: BettingInfo | null;
   blackjack_info?: BlackjackInfo | null;
   kill_rank?: number | null;
   roulette_info?: RouletteInfo | null;

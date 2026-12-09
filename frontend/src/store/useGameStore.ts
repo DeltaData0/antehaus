@@ -39,7 +39,8 @@ export interface ChipFlightItem {
   amount: number;
 }
 
-export type PreActionChoice = 'none' | 'check_fold' | 'call_any' | 'auto_stand';
+export type PreActionChoice = 'none' | 'fold' | 'check' | 'call_exact' | 'auto_stand';
+export type HeaderPanel = 'none' | 'history' | 'chat';
 
 interface GameStoreState {
   connected: boolean;
@@ -59,7 +60,7 @@ interface GameStoreState {
 
   // UI state
   hostDrawerOpen: boolean;
-  logDrawerOpen: boolean;
+  activeHeaderPanel: HeaderPanel;
   rebuyModalOpen: boolean;
   ledgerModalOpen: boolean;
   modesModalOpen: boolean;
@@ -72,6 +73,7 @@ interface GameStoreState {
   seatBadges: Record<string, SeatBadge>;
   chipFlights: ChipFlightItem[];
   preAction: PreActionChoice;
+  preActionCallAmount: number | null;
 
   // Actions
   setConnected: (connected: boolean, reconnecting?: boolean) => void;
@@ -88,7 +90,7 @@ interface GameStoreState {
   ) => void;
   setPaused: (paused: boolean, remainingMs?: number, kind?: TimerKind | null) => void;
   setHostDrawerOpen: (open: boolean) => void;
-  setLogDrawerOpen: (open: boolean) => void;
+  setActiveHeaderPanel: (panel: HeaderPanel) => void;
   setRebuyModalOpen: (open: boolean) => void;
   setLedgerModalOpen: (open: boolean) => void;
   setModesModalOpen: (open: boolean) => void;
@@ -103,7 +105,7 @@ interface GameStoreState {
   clearSeatBadges: (keepSticky?: boolean) => void;
   enqueueChipFlights: (items: Array<{ fromId: string; toId: string; amount: number }>) => void;
   removeChipFlight: (id: string) => void;
-  setPreAction: (choice: PreActionChoice) => void;
+  setPreAction: (choice: PreActionChoice, callAmount?: number | null) => void;
   resetAll: () => void;
 }
 
@@ -125,7 +127,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
   isPaused: false,
 
   hostDrawerOpen: false,
-  logDrawerOpen: false,
+  activeHeaderPanel: 'none',
   rebuyModalOpen: false,
   ledgerModalOpen: false,
   modesModalOpen: false,
@@ -138,6 +140,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
   seatBadges: {},
   chipFlights: [],
   preAction: 'none',
+  preActionCallAmount: null,
 
   setConnected: (connected, reconnecting = false) => set({ connected, reconnecting }),
 
@@ -276,7 +279,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     })),
 
   setHostDrawerOpen: (hostDrawerOpen) => set({ hostDrawerOpen }),
-  setLogDrawerOpen: (logDrawerOpen) => set({ logDrawerOpen }),
+  setActiveHeaderPanel: (activeHeaderPanel) => set({ activeHeaderPanel }),
   setRebuyModalOpen: (rebuyModalOpen) => set({ rebuyModalOpen }),
   setLedgerModalOpen: (ledgerModalOpen) => set({ ledgerModalOpen }),
   setModesModalOpen: (modesModalOpen) => set({ modesModalOpen }),
@@ -328,7 +331,11 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
   removeChipFlight: (id) =>
     set((s) => ({ chipFlights: s.chipFlights.filter((f) => f.id !== id) })),
 
-  setPreAction: (preAction) => set({ preAction }),
+  setPreAction: (preAction, callAmount = null) =>
+    set({
+      preAction,
+      preActionCallAmount: preAction === 'call_exact' ? callAmount : null,
+    }),
 
   resetAll: () => {
     clearStoredSession();
@@ -338,7 +345,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       room: null,
       myCards: [],
       hostDrawerOpen: false,
-      logDrawerOpen: false,
+      activeHeaderPanel: 'none',
       rebuyModalOpen: false,
       isPaused: false,
       myRabbitVote: null,
@@ -346,6 +353,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       seatBadges: {},
       chipFlights: [],
       preAction: 'none',
+      preActionCallAmount: null,
     });
   },
 }));

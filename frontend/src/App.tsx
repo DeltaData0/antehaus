@@ -100,8 +100,8 @@ export function App() {
                 style={arenaVignetteStyle}
               />
 
-              {/* Table Canvas Arena — reserves top clearance for top seats and bottom clearance for Hero/HUD & mobile console */}
-              <div className="relative z-10 w-full h-full flex items-center justify-center pt-4 md:pt-12 pb-44 md:pb-24 px-4 md:px-16">
+              {/* Table Canvas Arena — reserves top clearance for top seats and bottom clearance for Hero/HUD & slim mobile console */}
+              <div className="relative z-10 w-full h-full flex items-center justify-center pt-9 md:pt-12 pb-[158px] md:pb-24 px-4 md:px-16">
                 <OvalTable>
                   <SeatLayout />
                   <HeroZone />

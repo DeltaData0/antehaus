@@ -157,10 +157,10 @@ export function HeroZone() {
     <div
       className={`absolute ${
         isPickingTray
-          ? '-bottom-16 md:-bottom-16'
+          ? '-bottom-14 md:-bottom-16'
           : is321
             ? '-bottom-14 md:-bottom-14'
-            : '-bottom-14 md:-bottom-11'
+            : '-bottom-12 md:-bottom-11'
       } left-1/2 -translate-x-1/2 flex flex-col items-center z-40`}
     >
       {/* Active Turn Warm Overhead Radial Spotlight */}
