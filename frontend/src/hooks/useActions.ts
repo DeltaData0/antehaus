@@ -65,6 +65,10 @@ export function useActions() {
     wsClient.send('player:show_cards', {});
   }, []);
 
+  const teaseCards = useCallback((cardCodes: string[]) => {
+    wsClient.send('player:tease_cards', { card_codes: cardCodes });
+  }, []);
+
   const toggleSitOut = useCallback((sittingOut: boolean) => {
     wsClient.send('player:sit_out', { sitting_out: sittingOut });
   }, []);
@@ -149,6 +153,7 @@ export function useActions() {
     voteRabbit,
     requestRebuy,
     showCards,
+    teaseCards,
     toggleSitOut,
     selectModeForHand,
     castModePollVote,

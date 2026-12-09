@@ -1,15 +1,42 @@
 import { useEffect } from 'react';
 import { motion, useMotionValue, useSpring } from 'motion/react';
 
+import { TableTensionLevel } from '../../hooks/useTableTension';
+
 interface CursorBackgroundGlowProps {
   className?: string;
+  tension?: TableTensionLevel;
 }
+
+const TENSION_GRADIENTS: Record<TableTensionLevel, { ember: string; gold: string }> = {
+  calm: {
+    ember:
+      'radial-gradient(circle, rgba(217, 95, 38, 0.14) 0%, rgba(166, 52, 22, 0.06) 44%, transparent 74%)',
+    gold:
+      'radial-gradient(circle, rgba(242, 202, 80, 0.15) 0%, rgba(212, 175, 55, 0.06) 40%, transparent 72%)',
+  },
+  warm: {
+    ember:
+      'radial-gradient(circle, rgba(217, 95, 38, 0.19) 0%, rgba(166, 52, 22, 0.08) 46%, transparent 74%)',
+    gold:
+      'radial-gradient(circle, rgba(242, 202, 80, 0.19) 0%, rgba(212, 175, 55, 0.08) 42%, transparent 72%)',
+  },
+  intense: {
+    ember:
+      'radial-gradient(circle, rgba(224, 98, 34, 0.24) 0%, rgba(176, 52, 18, 0.11) 48%, transparent 76%)',
+    gold:
+      'radial-gradient(circle, rgba(242, 202, 80, 0.23) 0%, rgba(212, 175, 55, 0.10) 44%, transparent 74%)',
+  },
+};
 
 /**
  * Global GPU-composited golden & ember ambient glow that tracks desktop mouse movement
  * across dark salon backgrounds without triggering React re-renders.
  */
-export function CursorBackgroundGlow({ className = 'z-[1]' }: CursorBackgroundGlowProps) {
+export function CursorBackgroundGlow({
+  className = 'z-[1]',
+  tension = 'calm',
+}: CursorBackgroundGlowProps) {
   const initialX = typeof window !== 'undefined' ? window.innerWidth / 2 : 640;
   const initialY = typeof window !== 'undefined' ? window.innerHeight / 2 : 360;
 
@@ -59,10 +86,9 @@ export function CursorBackgroundGlow({ className = 'z-[1]' }: CursorBackgroundGl
         className="fixed top-0 left-0 will-change-transform"
       >
         <div
-          className="w-[560px] h-[560px] -translate-x-1/2 -translate-y-1/2 rounded-full blur-3xl"
+          className="w-[560px] h-[560px] -translate-x-1/2 -translate-y-1/2 rounded-full blur-3xl transition-all duration-700"
           style={{
-            background:
-              'radial-gradient(circle, rgba(217, 95, 38, 0.14) 0%, rgba(166, 52, 22, 0.06) 44%, transparent 74%)',
+            background: TENSION_GRADIENTS[tension].ember,
           }}
         />
       </motion.div>
@@ -71,10 +97,9 @@ export function CursorBackgroundGlow({ className = 'z-[1]' }: CursorBackgroundGl
         className="fixed top-0 left-0 will-change-transform"
       >
         <div
-          className="w-[420px] h-[420px] -translate-x-1/2 -translate-y-1/2 rounded-full blur-3xl"
+          className="w-[420px] h-[420px] -translate-x-1/2 -translate-y-1/2 rounded-full blur-3xl transition-all duration-700"
           style={{
-            background:
-              'radial-gradient(circle, rgba(242, 202, 80, 0.15) 0%, rgba(212, 175, 55, 0.06) 40%, transparent 72%)',
+            background: TENSION_GRADIENTS[tension].gold,
           }}
         />
       </motion.div>

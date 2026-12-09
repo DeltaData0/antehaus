@@ -28,6 +28,17 @@ const MOBILE_SLOTS: Record<number, string> = {
   7: 'absolute -bottom-6 right-[2%] z-20',
 };
 
+/** Symmetric clockwise slot layouts by opponent count around Hero (bottom-center). */
+const OPPONENT_SLOT_MAPS: Record<number, number[]> = {
+  1: [4],
+  2: [3, 5],
+  3: [2, 4, 6],
+  4: [2, 3, 5, 6],
+  5: [2, 3, 4, 5, 6],
+  6: [1, 2, 3, 5, 6, 7],
+  7: [1, 2, 3, 4, 5, 6, 7],
+};
+
 export function SeatLayout() {
   const room = useGameStore((s) => s.room);
   const session = useGameStore((s) => s.session);
@@ -36,17 +47,26 @@ export function SeatLayout() {
   if (!room) return null;
 
   const myPlayer = room.players.find((p) => p.player_id === session?.playerId);
-  // Guardrail #4: Rotate the 8 seats relative to Hero's server seat_index
   const heroSeatIndex = myPlayer?.seat_index ?? 0;
 
+  // Order opponents strictly clockwise from Hero so turn/dealer progression stays true,
+  // then spread them onto balanced symmetric slots across opposite sides of the table.
+  const opponents = room.players
+    .filter((p) => p.seat_index !== null && p.player_id !== myPlayer?.player_id)
+    .map((p) => ({
+      player: p,
+      clockwiseOffset: ((p.seat_index! - heroSeatIndex + 8) % 8) || 8,
+    }))
+    .sort((a, b) => a.clockwiseOffset - b.clockwiseOffset);
+
   const byVisualSlot = new Map<number, (typeof room.players)[number]>();
-  for (const player of room.players) {
-    if (player.seat_index === null) continue;
-    const visualSlot = (player.seat_index - heroSeatIndex + 8) % 8;
-    if (visualSlot !== 0) {
-      byVisualSlot.set(visualSlot, player);
+  const targetSlots = OPPONENT_SLOT_MAPS[Math.min(7, opponents.length)] ?? [1, 2, 3, 4, 5, 6, 7];
+  opponents.forEach(({ player }, idx) => {
+    const slot = targetSlots[idx];
+    if (slot !== undefined) {
+      byVisualSlot.set(slot, player);
     }
-  }
+  });
 
   const isMobile = useMobile();
   const VISUAL_SLOTS = isMobile ? MOBILE_SLOTS : DESKTOP_SLOTS;

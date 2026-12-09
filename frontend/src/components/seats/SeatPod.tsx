@@ -88,7 +88,15 @@ export function SeatPod({
     pokerCards = revealedCards?.cards ?? [];
   }
 
-  const hasAnyReveal = usedPillCards.length > 0 || pokerCards.length > 0;
+  const teasedCards: Card[] =
+    pokerCards.length === 0 && usedPillCards.length === 0 ? (player.teased_cards ?? []) : [];
+  const abovePillCards = pokerCards.length > 0 ? pokerCards : teasedCards;
+  const isShowingTeasedOnly = pokerCards.length === 0 && teasedCards.length > 0;
+  if (isShowingTeasedOnly) {
+    unrevealedBacks = Math.max(0, player.card_count - teasedCards.length);
+  }
+
+  const hasAnyReveal = usedPillCards.length > 0 || pokerCards.length > 0 || teasedCards.length > 0;
   const podHighlighted = isStagedReveal ? isStageWinner : isWinner;
 
   return (
@@ -107,15 +115,15 @@ export function SeatPod({
           }}
         />
       )}
-      {/* Current Pot Hand displayed on the table above the pillbox */}
-      {pokerCards.length > 0 && (
+      {/* Current Pot Hand or Mid-Hand Teased Cards displayed above the pillbox */}
+      {abovePillCards.length > 0 && (
         <div
           className={`flex items-center -space-x-2.5 md:-space-x-2 mb-1.5 z-10 transition-opacity ${
             isFolded ? 'opacity-65' : ''
           }`}
         >
-          {pokerCards.slice(0, 7).map((c, idx) => {
-            const count = Math.min(pokerCards.length, 7);
+          {abovePillCards.slice(0, 7).map((c, idx) => {
+            const count = Math.min(abovePillCards.length, 7);
             const mid = (count - 1) / 2;
             const angle = (idx - mid) * 5;
             return (
@@ -128,7 +136,9 @@ export function SeatPod({
                   card={c}
                   size="sm"
                   index={idx}
-                  highlighted={isStageWinner && highlightCodes.has(c.code)}
+                  flipOnMount={isShowingTeasedOnly}
+                  badge={isShowingTeasedOnly && idx === 0 ? 'Teased' : undefined}
+                  highlighted={!isShowingTeasedOnly && isStageWinner && highlightCodes.has(c.code)}
                 />
               </div>
             );

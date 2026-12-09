@@ -428,6 +428,14 @@ class MessageRouter:
                 await self._send_error(websocket, "SHOW_CARDS_ERROR", err)
             return
 
+        if msg_type == "player:tease_cards":
+            ok, err = await self.orchestrator.handle_tease_cards(
+                room, player_id, payload.get("card_codes", [])
+            )
+            if not ok:
+                await self._send_error(websocket, "TEASE_CARDS_ERROR", err)
+            return
+
         if msg_type == "chat:send":
             player = room.players.get(player_id)
             text = str(payload.get("text", "")).strip()[:200]

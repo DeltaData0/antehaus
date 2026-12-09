@@ -363,6 +363,20 @@ class AntehausWSClient {
         break;
       }
 
+      case 'hand:cards_teased': {
+        const pid = p.player_id ? String(p.player_id) : '';
+        const name = String(p.display_name ?? 'Player');
+        const cards = Array.isArray(p.cards) ? (p.cards as Card[]) : [];
+        const labels = cards.map((c) => c.code.replace('s', '♠').replace('h', '♥').replace('d', '♦').replace('c', '♣')).join(' ');
+        if (pid) {
+          store.setSeatBadge(pid, { label: 'TEASED', tone: 'gold' });
+        }
+        if (pid !== store.session?.playerId && labels) {
+          store.pushToast(`${name} teased ${labels}`, 'gold');
+        }
+        break;
+      }
+
       case 'hand:draw_done': {
         if (p.player_id === store.session?.playerId && Array.isArray(p.your_cards)) {
           this.soundHooks.onDeal?.();

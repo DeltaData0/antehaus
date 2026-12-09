@@ -171,6 +171,10 @@ class GameOrchestrator:
             if hand is not None and p.chosen_suit is not None:
                 if hand.roulette_votes_revealed or p.player_id == viewer_id:
                     p_dict["chosen_suit"] = p.chosen_suit
+            if hand is not None and p.teased_card_codes:
+                teased_objs = [c.to_dict() for c in p.hole_cards if c.code in p.teased_card_codes]
+                if teased_objs:
+                    p_dict["teased_cards"] = teased_objs
             if is_staged_reveal and hand and p.player_id != viewer_id and p.player_id in revealed_pids:
                 if hand.mode_name in (
                     "pokerpatti",
@@ -2099,6 +2103,51 @@ class GameOrchestrator:
             {
                 "remaining_ms": remaining_ms,
                 "timer_kind": kind.value if kind else None,
+            },
+        )
+        await self.broadcast_room_state(room)
+        return True, ""
+
+    async def handle_tease_cards(
+        self, room: Room, player_id: str, card_codes: Any
+    ) -> tuple[bool, str]:
+        """Allow an active in-hand player to publicly tease 1+ hole cards mid-hand."""
+        if room.status == RoomStatus.PAUSED:
+            return False, "Table is currently paused by the host"
+        if room.status != RoomStatus.PLAYING or not room.hand_state:
+            return False, "Cards can only be teased during an active hand"
+        hand = room.hand_state
+        if hand.phase in ("reveal", "showdown"):
+            return False, "Cannot tease cards during showdown"
+        if player_id not in hand.participant_ids:
+            return False, "You are not participating in this hand"
+        player = room.players.get(player_id)
+        if not player or player.status not in (PlayerStatus.SEATED, PlayerStatus.ALL_IN):
+            return False, "Only active players in the hand can tease cards"
+        if not isinstance(card_codes, list):
+            return False, "Invalid card selection"
+
+        requested = {str(code) for code in card_codes}
+        already = set(player.teased_card_codes)
+        newly_teased = [
+            c for c in player.hole_cards if c.code in requested and c.code not in already
+        ]
+        if not newly_teased:
+            return False, "Select at least one hidden card to tease"
+
+        for card in newly_teased:
+            player.teased_card_codes.append(card.code)
+
+        room.add_log(
+            f"{player.display_name} teased {' '.join(c.label for c in newly_teased)}."
+        )
+        await self.broadcast_event(
+            room,
+            "hand:cards_teased",
+            {
+                "player_id": player_id,
+                "display_name": player.display_name,
+                "cards": [c.to_dict() for c in newly_teased],
             },
         )
         await self.broadcast_room_state(room)

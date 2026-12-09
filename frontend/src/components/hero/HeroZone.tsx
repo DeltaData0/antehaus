@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { useGameStore } from '../../store/useGameStore';
 import { useActions } from '../../hooks/useActions';
 import { PlayingCard } from '../table/PlayingCard';
@@ -19,8 +20,31 @@ export function HeroZone() {
   const setRebuyModalOpen = useGameStore((s) => s.setRebuyModalOpen);
   const setLedgerModalOpen = useGameStore((s) => s.setLedgerModalOpen);
   const seatBadges = useGameStore((s) => s.seatBadges);
-  const { showCards, toggleSitOut } = useActions();
+  const { showCards, teaseCards, toggleSitOut } = useActions();
   const { secondsLeft, isPaused } = useTimer();
+  const [teasingMode, setTeasingMode] = useState(false);
+  const [selectedTeaseCodes, setSelectedTeaseCodes] = useState<string[]>([]);
+
+  const currentHandNum = room?.hand?.hand_number ?? 0;
+  const currentPhase = room?.hand?.phase ?? '';
+  const myStatus = room?.players.find((p) => p.player_id === session?.playerId)?.status;
+
+  useEffect(() => {
+    setTeasingMode(false);
+    setSelectedTeaseCodes([]);
+  }, [currentHandNum]);
+
+  useEffect(() => {
+    if (
+      myStatus === 'folded' ||
+      myStatus === 'sitting_out' ||
+      currentPhase === 'reveal' ||
+      currentPhase === 'showdown'
+    ) {
+      setTeasingMode(false);
+      setSelectedTeaseCodes([]);
+    }
+  }, [myStatus, currentPhase]);
 
   if (!room || !session) return null;
 
@@ -59,6 +83,16 @@ export function HeroZone() {
   const isPostRound = room.status === 'between_hands' || room.status === 'rabbit_vote';
   const alreadyRevealed = Boolean(hand?.showdown_result?.revealed_hands?.[me.player_id]);
   const canShowCards = isPostRound && myCards.length > 0 && !alreadyRevealed;
+  const teasedSet = new Set((me.teased_cards ?? []).map((c) => c.code));
+  const selectedTeaseSet = new Set(selectedTeaseCodes);
+  const canTeaseCards = Boolean(
+    room.status === 'playing' &&
+      inHand &&
+      !isPickingTray &&
+      phase !== 'reveal' &&
+      phase !== 'showdown' &&
+      myCards.some((c) => !teasedSet.has(c.code))
+  );
 
   const isStagedOrSettledSplit = Boolean(
     (hand?.phase === 'reveal' || hand?.phase === 'showdown') && hand.current_reveal_stage
@@ -182,16 +216,32 @@ export function HeroZone() {
               {heroPokerCards.map((card, idx) => {
                 const mid = (heroPokerCards.length - 1) / 2;
                 const angle = (idx - mid) * 6;
+                const isAlreadyTeased = teasedSet.has(card.code);
+                const isSelectedForTease = teasingMode && selectedTeaseSet.has(card.code);
+                const isDulled = teasingMode && !isAlreadyTeased && !isSelectedForTease;
+                const toggleTeaseSelect = () => {
+                  if (!teasingMode || isAlreadyTeased) return;
+                  setSelectedTeaseCodes((prev) =>
+                    prev.includes(card.code)
+                      ? prev.filter((c) => c !== card.code)
+                      : [...prev, card.code]
+                  );
+                };
                 return (
                   <div
                     key={`${hand?.hand_number}-${card.code}`}
                     style={{ transform: `rotate(${angle}deg)` }}
-                    className="origin-bottom transition-transform hover:-translate-y-2"
+                    className={`origin-bottom transition-all ${
+                      teasingMode ? '' : 'hover:-translate-y-2'
+                    } ${isDulled ? 'opacity-45 saturate-75 brightness-75' : ''}`}
                   >
                     <PlayingCard
                       card={card}
                       size={heroPokerCards.length >= 5 ? 'md' : 'lg'}
                       index={idx}
+                      selected={isSelectedForTease}
+                      badge={isAlreadyTeased ? 'Teased' : undefined}
+                      onClick={teasingMode && !isAlreadyTeased ? toggleTeaseSelect : undefined}
                       highlighted={isHeroStageWinner && highlightCodes.has(card.code)}
                     />
                   </div>
@@ -200,7 +250,7 @@ export function HeroZone() {
             </div>
           )}
 
-          {/* Hand Strength & Optional Show Cards Post-Round */}
+          {/* Hand Strength & Optional Tease/Show Cards */}
           <div className="flex items-center gap-2 -mt-2 mb-1.5 z-10">
             {hand?.hero_hint && me.status !== 'folded' && (
               <div className="bg-secondary-container/85 px-space-sm py-0.5 rounded-full shadow-md flex items-center gap-1.5 border border-secondary/30">
@@ -209,6 +259,40 @@ export function HeroZone() {
                   {hand.hero_hint}
                 </span>
               </div>
+            )}
+
+            {canTeaseCards && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (!teasingMode) {
+                    setSelectedTeaseCodes([]);
+                    setTeasingMode(true);
+                    return;
+                  }
+                  if (selectedTeaseCodes.length > 0) {
+                    teaseCards(selectedTeaseCodes);
+                  }
+                  setTeasingMode(false);
+                  setSelectedTeaseCodes([]);
+                }}
+                className={`px-2.5 py-0.5 rounded-full shadow-md flex items-center gap-1 border font-label-fine text-[10px] uppercase tracking-wider font-bold transition-colors ${
+                  teasingMode
+                    ? selectedTeaseCodes.length > 0
+                      ? 'bg-primary text-on-primary border-primary-fixed hover:brightness-105'
+                      : 'bg-surface-container-high text-on-surface-variant border-outline-variant/60 hover:text-primary'
+                    : 'bg-surface-container-lowest/95 hover:bg-primary-container text-primary hover:text-on-primary border-primary/50'
+                }`}
+              >
+                <MaterialIcon name="visibility" className="text-[13px]" />
+                <span>
+                  {teasingMode
+                    ? selectedTeaseCodes.length > 0
+                      ? `Confirm Tease (${selectedTeaseCodes.length})`
+                      : 'Cancel Tease'
+                    : 'Tease Cards'}
+                </span>
+              </button>
             )}
 
             {canShowCards && (

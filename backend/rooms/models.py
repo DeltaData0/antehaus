@@ -133,6 +133,7 @@ class Player:
     has_acted_intermediate: bool = False
     acted_at_raise_seq: int = -1
     chosen_suit: Optional[str] = None
+    teased_card_codes: list[str] = field(default_factory=list)
 
     def reset_for_new_hand(self) -> None:
         self.hole_cards = []
@@ -145,6 +146,7 @@ class Player:
         self.has_acted_intermediate = False
         self.acted_at_raise_seq = -1
         self.chosen_suit = None
+        self.teased_card_codes = []
 
     def to_public_dict(self, reveal_cards: bool = False, is_self: bool = False) -> dict:
         data: dict[str, Any] = {

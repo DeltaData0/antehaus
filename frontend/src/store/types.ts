@@ -128,6 +128,7 @@ export interface PlayerProjection {
   pending_balance_proposal?: number | null;
   has_acted_intermediate: boolean;
   chosen_suit?: 's' | 'h' | 'd' | 'c' | null;
+  teased_cards?: Card[];
   hole_cards?: Card[];
   tp_hand?: Card[];
   he_hand?: Card[];
