@@ -2059,6 +2059,7 @@ class GameOrchestrator:
         else:
             room.add_log("Rabbit Hunt declined.")
 
+        self.room_manager.finalize_hand_and_promote_staged(room)
         room.status = RoomStatus.BETWEEN_HANDS
         await self.broadcast_event(
             room,

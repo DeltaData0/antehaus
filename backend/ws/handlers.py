@@ -301,6 +301,8 @@ class MessageRouter:
                 return
             wants = bool(payload.get("sitting_out", True))
             target.wants_sit_out = wants
+            if not wants:
+                target.paid_first_sitout_blind = False
             if not room.is_mid_hand():
                 if wants:
                     target.status = PlayerStatus.SITTING_OUT

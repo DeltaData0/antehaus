@@ -445,7 +445,13 @@ export function HeroZone() {
         {me.stack > 0 && (
           <button
             type="button"
-            title={me.wants_sit_out ? 'Sit back in next hand' : 'Sit out next hand'}
+            title={
+              me.wants_sit_out
+                ? 'Sit back in next hand'
+                : me.status === 'sitting_out'
+                  ? 'Sitting back in next hand (click to stay sitting out)'
+                  : 'Sit out next hand'
+            }
             onClick={(e) => {
               e.stopPropagation();
               toggleSitOut(!me.wants_sit_out);
@@ -455,10 +461,12 @@ export function HeroZone() {
                 : 'ml-auto'
               } px-2 py-1 rounded text-[9px] font-label-fine uppercase font-bold tracking-wider transition-colors flex-shrink-0 border ${me.wants_sit_out
                 ? 'bg-primary/20 border-primary/50 text-primary'
-                : 'bg-surface-container hover:bg-surface-container-high border-outline-variant/30 text-on-surface-variant'
+                : me.status === 'sitting_out'
+                  ? 'bg-secondary/20 border-secondary/50 text-secondary'
+                  : 'bg-surface-container hover:bg-surface-container-high border-outline-variant/30 text-on-surface-variant'
               }`}
           >
-            {me.wants_sit_out ? 'Sitting Out' : 'Sit Out'}
+            {me.wants_sit_out ? 'Sitting Out' : me.status === 'sitting_out' ? 'Joining Next' : 'Sit Out'}
           </button>
         )}
       </div>

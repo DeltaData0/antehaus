@@ -78,3 +78,38 @@ def test_dedicated_rebuy_approval_keeps_existing_seat():
     assert p1.stack == 1000
     assert p1.status == PlayerStatus.SEATED
 
+
+def test_mid_hand_sit_back_in_and_mid_hand_rebuy_promote_to_seated():
+    mgr = RoomManager()
+    room, host = mgr.create_room("Host", initial_stack=1000)
+    _, p1, _ = mgr.knock_to_join(room.room_id, "Alice")
+    _, p2, _ = mgr.knock_to_join(room.room_id, "Bob")
+    mgr.approve_player(room.room_id, host.player_id, p1.player_id, 500)
+    mgr.approve_player(room.room_id, host.player_id, p2.player_id, 500)
+
+    # p1 busted & is sitting out; p2 manually sat out
+    p1.stack = 0
+    p1.status = PlayerStatus.SITTING_OUT
+    p1.wants_sit_out = True  # Even if sit-out was toggled before busting
+    p2.status = PlayerStatus.SITTING_OUT
+    p2.wants_sit_out = True
+
+    room.status = RoomStatus.PLAYING
+
+    # Mid-hand: p1 requests and receives rebuy approval; p2 toggles back in
+    mgr.request_rebuy(room.room_id, p1.player_id, 1000)
+    ok_rb, _, _, staged_rb = mgr.approve_rebuy(room.room_id, host.player_id, p1.player_id, 1000)
+    assert ok_rb and staged_rb
+    assert p1.wants_sit_out is False
+    assert p1.status == PlayerStatus.SITTING_OUT  # Still out for current hand
+
+    p2.wants_sit_out = False  # Sat back in mid-hand
+    assert p2.status == PlayerStatus.SITTING_OUT  # Still out for current hand
+
+    # Hand ends -> both must be SEATED and eligible for next hand
+    mgr.finalize_hand_and_promote_staged(room)
+    assert p1.stack == 1000
+    assert p1.status == PlayerStatus.SEATED
+    assert p2.stack == 500
+    assert p2.status == PlayerStatus.SEATED
+

@@ -176,6 +176,8 @@ class RoomManager:
 
         topup = max(1, int(amount))
         player.pending_rebuy_request = None
+        player.wants_sit_out = False
+        player.paid_first_sitout_blind = False
         player.total_buy_in += topup
         staged = room.is_mid_hand()
         if staged:
@@ -398,6 +400,7 @@ class RoomManager:
                 PlayerStatus.FOLDED,
                 PlayerStatus.ALL_IN,
                 PlayerStatus.WAITING_NEXT_HAND,
+                PlayerStatus.SITTING_OUT,
                 PlayerStatus.SEATED,
             ):
                 player.status = PlayerStatus.SEATED
