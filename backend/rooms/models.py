@@ -187,6 +187,7 @@ class Room:
     settings: RoomSettings = field(default_factory=RoomSettings)
     pending_settings: Optional[RoomSettings] = None
     is_locked: bool = False
+    auto_deal_enabled: bool = False
     status: RoomStatus = RoomStatus.WAITING
     pre_pause_status: Optional[RoomStatus] = None
     game_mode: str = "holdem"

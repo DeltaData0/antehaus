@@ -118,6 +118,9 @@ export function useActions() {
   const pauseGame = useCallback(() => wsClient.send('host:pause', {}), []);
   const resumeGame = useCallback(() => wsClient.send('host:resume', {}), []);
   const startHand = useCallback(() => wsClient.send('host:start_hand', {}), []);
+  const setAutoDeal = useCallback((enabled: boolean) => {
+    wsClient.send('host:set_auto_deal', { enabled });
+  }, []);
 
   const setMode = useCallback((mode: GameModeName) => {
     wsClient.send('host:set_mode', { mode });
@@ -168,6 +171,7 @@ export function useActions() {
     pauseGame,
     resumeGame,
     startHand,
+    setAutoDeal,
     setMode,
     updateSettings,
     lockRoom,

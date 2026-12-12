@@ -416,6 +416,14 @@ class MessageRouter:
                 await self._send_error(websocket, "START_ERROR", err)
             return
 
+        if msg_type == "host:set_auto_deal":
+            ok, err = await self.orchestrator.set_auto_deal(
+                room, player_id, bool(payload.get("enabled", False))
+            )
+            if not ok:
+                await self._send_error(websocket, "AUTO_DEAL_ERROR", err)
+            return
+
         if msg_type == "vote:rabbit":
             ok, err = await self.orchestrator.handle_rabbit_vote(
                 room, player_id, bool(payload.get("vote", False))

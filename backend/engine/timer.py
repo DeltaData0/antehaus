@@ -17,6 +17,7 @@ class TimerKind(str, Enum):
     KILL_CARD_SELECT = "kill_card_select"
     ROULETTE_SUIT = "roulette_suit"
     ROULETTE_REVEAL = "roulette_reveal"
+    AUTO_DEAL = "auto_deal"
 
 
 class PausableTimer:

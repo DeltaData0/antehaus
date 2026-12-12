@@ -397,6 +397,19 @@ class AntehausWSClient {
         break;
       }
 
+      case 'host:auto_deal_changed': {
+        const enabled = Boolean(p.enabled);
+        const reason = String(p.reason ?? '');
+        if (enabled) {
+          store.pushToast('Auto-Deal enabled (7s between hands)', 'gold');
+        } else if (reason === 'insufficient_players') {
+          store.pushToast('Auto-Deal stopped: fewer than 2 funded players', 'info');
+        } else {
+          store.pushToast('Auto-Deal disabled (manual)', 'info');
+        }
+        break;
+      }
+
       case 'vote:rabbit_start': {
         store.setMyRabbitVote(null);
         store.setTimerSnapshot('rabbit_vote', Number(p.timeout_ms), Number(p.timeout_ms), null, false);

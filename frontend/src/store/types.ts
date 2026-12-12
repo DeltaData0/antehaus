@@ -89,7 +89,8 @@ export type TimerKind =
   | 'mode_announce'
   | 'kill_card_select'
   | 'roulette_suit'
-  | 'roulette_reveal';
+  | 'roulette_reveal'
+  | 'auto_deal';
 
 export interface RoomSettings {
   small_blind: number;
@@ -296,6 +297,7 @@ export interface RoomProjection {
   host_id: string;
   status: RoomStatus;
   is_locked: boolean;
+  auto_deal_enabled?: boolean;
   game_mode: GameModeName;
   next_game_mode: GameModeName | null;
   hand_number: number;

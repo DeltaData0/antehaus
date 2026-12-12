@@ -88,6 +88,7 @@ class GameOrchestrator:
         announce_delay_ms: Optional[int] = None,
         reveal_delay_ms: Optional[int] = None,
         roulette_step_ms: Optional[int] = None,
+        auto_deal_delay_ms: int = 7000,
     ) -> None:
         self.room_manager = room_manager
         self.emit_to_player = emit_to_player
@@ -107,6 +108,7 @@ class GameOrchestrator:
             if roulette_step_ms is None
             else max(0, int(roulette_step_ms))
         )
+        self.auto_deal_delay_ms = max(0, int(auto_deal_delay_ms))
 
     def _next_seq(self, room: Room) -> int:
         room.seq += 1
@@ -316,6 +318,7 @@ class GameOrchestrator:
             "host_id": room.host_id,
             "status": room.status.value,
             "is_locked": room.is_locked,
+            "auto_deal_enabled": room.auto_deal_enabled,
             "game_mode": room.game_mode,
             "next_game_mode": room.next_game_mode,
             "hand_number": room.hand_number,
@@ -1233,6 +1236,7 @@ class GameOrchestrator:
                 "busted_players": busted,
             },
         )
+        await self._maybe_schedule_auto_deal(room)
         await self.broadcast_room_state(room)
 
     async def _resolve_roulette_flop(self, room: Room, mode: GameMode) -> None:
@@ -1926,6 +1930,7 @@ class GameOrchestrator:
                 "busted_players": busted,
             },
         )
+        await self._maybe_schedule_auto_deal(room)
         await self.broadcast_room_state(room)
 
     async def _resolve_uncontested_win(self, room: Room, winner: Player) -> None:
@@ -2006,6 +2011,7 @@ class GameOrchestrator:
             )
         else:
             room.status = RoomStatus.BETWEEN_HANDS
+            await self._maybe_schedule_auto_deal(room)
 
         await self.broadcast_room_state(room)
 
@@ -2066,7 +2072,80 @@ class GameOrchestrator:
             "vote:rabbit_result",
             {"passed": passed, "revealed_cards": revealed},
         )
+        await self._maybe_schedule_auto_deal(room)
         await self.broadcast_room_state(room)
+
+    async def _maybe_schedule_auto_deal(self, room: Room) -> None:
+        if not room.auto_deal_enabled or room.status not in (
+            RoomStatus.WAITING,
+            RoomStatus.BETWEEN_HANDS,
+        ):
+            return
+        eligible = self._eligible_players_for_hand(room)
+        if len(eligible) < 2:
+            room.auto_deal_enabled = False
+            if room.timer_controller.kind == TimerKind.AUTO_DEAL:
+                room.timer_controller.cancel()
+            room.add_log("Auto-Deal stopped: fewer than 2 funded players ready.")
+            await self.broadcast_event(
+                room,
+                "host:auto_deal_changed",
+                {"enabled": False, "reason": "insufficient_players"},
+            )
+            return
+        room.timer_controller.start_timer(
+            TimerKind.AUTO_DEAL,
+            self.auto_deal_delay_ms,
+            self._on_auto_deal_timeout,
+            room.room_id,
+        )
+
+    async def _on_auto_deal_timeout(self, room_id: str) -> None:
+        room = self.room_manager.get_room(room_id)
+        if (
+            not room
+            or not room.auto_deal_enabled
+            or room.status not in (RoomStatus.WAITING, RoomStatus.BETWEEN_HANDS)
+        ):
+            return
+        ok, _ = await self.start_hand(room)
+        if not ok:
+            room.auto_deal_enabled = False
+            room.add_log("Auto-Deal stopped: fewer than 2 funded players ready.")
+            await self.broadcast_event(
+                room,
+                "host:auto_deal_changed",
+                {"enabled": False, "reason": "insufficient_players"},
+            )
+            await self.broadcast_room_state(room)
+
+    async def set_auto_deal(
+        self, room: Room, host_id: str, enabled: bool
+    ) -> tuple[bool, str]:
+        if room.host_id != host_id:
+            return False, "Only the host can toggle Auto-Deal"
+        if enabled:
+            if (
+                room.status in (RoomStatus.WAITING, RoomStatus.BETWEEN_HANDS)
+                and len(self._eligible_players_for_hand(room)) < 2
+            ):
+                return False, "Need at least 2 funded seated players for Auto-Deal"
+            room.auto_deal_enabled = True
+            room.add_log("Auto-Deal enabled (7s between hands).")
+            if room.status in (RoomStatus.WAITING, RoomStatus.BETWEEN_HANDS):
+                await self._maybe_schedule_auto_deal(room)
+        else:
+            room.auto_deal_enabled = False
+            if room.timer_controller.kind == TimerKind.AUTO_DEAL:
+                room.timer_controller.cancel()
+            room.add_log("Auto-Deal disabled.")
+        await self.broadcast_event(
+            room,
+            "host:auto_deal_changed",
+            {"enabled": room.auto_deal_enabled, "reason": "host_toggle"},
+        )
+        await self.broadcast_room_state(room)
+        return True, ""
 
     async def pause_game(self, room: Room, actor_id: str) -> tuple[bool, str]:
         if room.host_id != actor_id:

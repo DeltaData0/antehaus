@@ -1,6 +1,8 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { motion } from 'motion/react';
 import { useGameStore } from '../../store/useGameStore';
 import { useActions } from '../../hooks/useActions';
+import { useTimer } from '../../hooks/useTimer';
 import { MaterialIcon } from '../shared/MaterialIcon';
 import { AntehausLogo } from '../shared/AntehausLogo';
 
@@ -39,10 +41,27 @@ export function Header() {
   const activeHeaderPanel = useGameStore((s) => s.activeHeaderPanel);
   const setActiveHeaderPanel = useGameStore((s) => s.setActiveHeaderPanel);
   const pushToast = useGameStore((s) => s.pushToast);
+  const timerKind = useGameStore((s) => s.timerKind);
+  const { secondsLeft, progress: timerProgress } = useTimer();
 
-  const { pauseGame, resumeGame, startHand } = useActions();
+  const { pauseGame, resumeGame, startHand, setAutoDeal } = useActions();
   const [copied, setCopied] = useState(false);
   const [themeOpen, setThemeOpen] = useState(false);
+  const [holdingAuto, setHoldingAuto] = useState(false);
+  const holdTimerRef = useRef<number | null>(null);
+  const holdingAutoRef = useRef(false);
+  const holdCompletedRef = useRef(false);
+
+  const clearHoldTimer = useCallback(() => {
+    if (holdTimerRef.current !== null) {
+      window.clearTimeout(holdTimerRef.current);
+      holdTimerRef.current = null;
+    }
+    holdingAutoRef.current = false;
+    setHoldingAuto(false);
+  }, []);
+
+  useEffect(() => clearHoldTimer, [clearHoldTimer]);
 
   if (!room) return null;
 
@@ -57,6 +76,10 @@ export function Header() {
   const fundedSeatedCount = room.players.filter(
     (p) => (p.status === 'seated' || p.status === 'waiting_next_hand') && p.stack > 0 && !p.wants_sit_out
   ).length;
+  const isAutoDeal = Boolean(room.auto_deal_enabled);
+  const isAutoDealCounting = Boolean(canStartHand && isAutoDeal && timerKind === 'auto_deal');
+  const showHostDealControl = isHost && (canStartHand || isAutoDeal);
+  const isDealControlDisabled = !isAutoDeal && (!canStartHand || fundedSeatedCount < 2);
   const pendingCount = (room.pending_applicants?.length ?? 0) + (room.pending_rebuys?.length ?? 0);
 
   const copyInvite = () => {
@@ -211,18 +234,128 @@ export function Header() {
             <MaterialIcon name={muted ? 'volume_off' : 'volume_up'} className="text-[18px]" />
           </button>
 
-          {isHost && canStartHand && (
+          {showHostDealControl && (
             <button
               type="button"
-              disabled={fundedSeatedCount < 2}
-              onClick={startHand}
-              className="h-8 px-space-sm flex items-center gap-space-xs rounded bg-secondary-container hover:bg-secondary text-secondary-fixed hover:text-on-secondary border border-secondary/40 font-label-action text-label-action transition-all disabled:opacity-40 disabled:cursor-not-allowed"
+              disabled={isDealControlDisabled}
+              title={
+                isAutoDeal
+                  ? canStartHand
+                    ? 'Tap to deal now • Hold 3s to switch Auto-Deal OFF'
+                    : 'Auto-Deal active • Hold 3s to switch OFF'
+                  : 'Tap to deal now • Hold 3s for Auto-Deal (7s)'
+              }
+              onPointerDown={(e) => {
+                if (e.pointerType === 'mouse' && e.button !== 0) return;
+                if (isDealControlDisabled) return;
+                clearHoldTimer();
+                holdCompletedRef.current = false;
+                holdingAutoRef.current = true;
+                setHoldingAuto(true);
+                holdTimerRef.current = window.setTimeout(() => {
+                  holdCompletedRef.current = true;
+                  clearHoldTimer();
+                  if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+                    navigator.vibrate(35);
+                  }
+                  setAutoDeal(!isAutoDeal);
+                }, 3000);
+              }}
+              onPointerUp={() => {
+                const wasHolding = holdingAutoRef.current;
+                clearHoldTimer();
+                if (holdCompletedRef.current) {
+                  holdCompletedRef.current = false;
+                  return;
+                }
+                if (!wasHolding) return;
+                if (canStartHand && fundedSeatedCount >= 2) {
+                  startHand();
+                } else if (isAutoDeal) {
+                  pushToast('Hold 3s to turn Auto-Deal off', 'info');
+                }
+              }}
+              onPointerLeave={clearHoldTimer}
+              onPointerCancel={clearHoldTimer}
+              onContextMenu={(e) => e.preventDefault()}
+              onClick={(e) => {
+                if (e.detail === 0 && canStartHand && fundedSeatedCount >= 2) {
+                  startHand();
+                }
+              }}
+              className={`relative overflow-hidden select-none touch-none h-8 px-space-sm flex items-center gap-space-xs rounded border font-label-action text-label-action transition-all disabled:opacity-40 disabled:cursor-not-allowed ${
+                isAutoDeal
+                  ? 'bg-emerald-950/90 text-secondary border-primary/60 shadow-[0_0_12px_rgba(242,202,80,0.22)] hover:border-primary'
+                  : 'bg-secondary-container hover:bg-secondary text-secondary-fixed hover:text-on-secondary border-secondary/40'
+              }`}
             >
-              <MaterialIcon name="playing_cards" className="text-[17px]" />
-              <span className="hidden sm:inline uppercase tracking-wider">
-                {room.hand_number === 0 ? 'Deal Hand' : 'Next Hand'}
+              {/* 3s left-to-right animated fill on hold */}
+              <motion.span
+                aria-hidden="true"
+                initial={false}
+                animate={{ scaleX: holdingAuto ? 1 : 0 }}
+                transition={
+                  holdingAuto
+                    ? { duration: 3, ease: 'linear' }
+                    : { duration: 0.14, ease: 'easeOut' }
+                }
+                style={{ transformOrigin: 'left center' }}
+                className={`absolute inset-0 pointer-events-none ${
+                  isAutoDeal
+                    ? 'bg-gradient-to-r from-error/45 via-error/65 to-error/85'
+                    : 'bg-gradient-to-r from-primary/55 via-primary/80 to-primary'
+                }`}
+              />
+
+              {/* Subtle 7s auto-deal countdown progress bar */}
+              {isAutoDealCounting && !holdingAuto && (
+                <span
+                  aria-hidden="true"
+                  style={{ width: `${Math.round(timerProgress * 100)}%` }}
+                  className="absolute bottom-0 left-0 h-[2px] bg-primary transition-[width] duration-100 pointer-events-none"
+                />
+              )}
+
+              <MaterialIcon
+                name={isAutoDeal ? 'autorenew' : 'playing_cards'}
+                className={`relative z-10 text-[17px] ${
+                  isAutoDealCounting && !holdingAuto ? 'animate-spin [animation-duration:4s]' : ''
+                }`}
+              />
+              <span className="relative z-10 hidden sm:inline uppercase tracking-wider">
+                {holdingAuto
+                  ? isAutoDeal
+                    ? 'Disabling...'
+                    : 'Auto-Deal...'
+                  : isAutoDeal
+                    ? isAutoDealCounting
+                      ? `Auto ${secondsLeft}s`
+                      : 'Auto On'
+                    : room.hand_number === 0
+                      ? 'Deal Hand'
+                      : 'Next Hand'}
               </span>
+              {isAutoDeal && (
+                <span className="relative z-10 sm:hidden font-stack-counter text-[10px] font-bold uppercase">
+                  {holdingAuto ? '...' : isAutoDealCounting ? `${secondsLeft}s` : 'AUTO'}
+                </span>
+              )}
             </button>
+          )}
+
+          {!isHost && canStartHand && isAutoDeal && (
+            <div className="h-7 md:h-8 px-2 flex items-center gap-1 rounded bg-surface-container border border-primary/40 font-label-fine text-[10px] text-primary">
+              <MaterialIcon
+                name="autorenew"
+                className={`text-[15px] ${isAutoDealCounting ? 'animate-spin [animation-duration:4s]' : ''}`}
+              />
+              <span className="hidden sm:inline uppercase tracking-wider">
+                {isAutoDealCounting ? `Auto-Deal ${secondsLeft}s` : 'Auto-Deal'}
+              </span>
+              <span className="sm:hidden font-stack-counter font-bold">
+                {isAutoDealCounting ? `${secondsLeft}s` : 'AUTO'}
+              </span>
+            </div>
           )}
 
           {isHost && (canPause || isPaused) && (

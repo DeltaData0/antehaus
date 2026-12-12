@@ -2,6 +2,7 @@ import asyncio
 import pytest
 
 from engine.orchestrator import GameOrchestrator
+from engine.timer import TimerKind
 from rooms.manager import RoomManager
 from rooms.models import PlayerStatus, RoomStatus
 
@@ -215,5 +216,60 @@ async def test_pokerpatti_rejects_duplicate_partition_and_kick_advances_phase():
     assert ok_kick, err_kick
     assert room.hand_state.phase == "showdown"
     assert room.status == RoomStatus.BETWEEN_HANDS
+
+
+@pytest.mark.asyncio
+async def test_auto_deal_schedules_after_showdown_and_stops_when_disabled_or_underfunded():
+    mgr = RoomManager()
+
+    async def emit(pid: str, msg_type: str, payload: dict, seq):
+        pass
+
+    orch = GameOrchestrator(mgr, emit, runout_delay_s=0.0, auto_deal_delay_ms=60)
+    room, host = mgr.create_room("Host", {"rabbit_hunting_enabled": False}, initial_stack=1000)
+    _, p2, _ = mgr.knock_to_join(room.room_id, "Bob")
+    mgr.approve_player(room.room_id, host.player_id, p2.player_id, 1000)
+
+    # Non-host rejected
+    ok_nonhost, _ = await orch.set_auto_deal(room, p2.player_id, True)
+    assert not ok_nonhost
+
+    # Host enables Auto-Deal -> schedules TimerKind.AUTO_DEAL and deals Hand #1 automatically
+    ok_en, err_en = await orch.set_auto_deal(room, host.player_id, True)
+    assert ok_en, err_en
+    assert room.auto_deal_enabled is True
+    assert room.timer_controller.kind == TimerKind.AUTO_DEAL
+
+    await asyncio.sleep(0.12)
+    assert room.hand_number == 1
+    assert room.status == RoomStatus.PLAYING
+
+    # Finish Hand #1 via fold -> schedules Auto-Deal automatically for Hand #2
+    active = room.hand_state.betting.active_player_id
+    await orch.handle_player_action(room, active, "fold")
+    assert room.status == RoomStatus.BETWEEN_HANDS
+    assert room.timer_controller.kind == TimerKind.AUTO_DEAL
+
+    await asyncio.sleep(0.12)
+    assert room.hand_number == 2
+    assert room.status == RoomStatus.PLAYING
+
+    # Disabling Auto-Deal stops subsequent automatic dealing
+    ok_dis, _ = await orch.set_auto_deal(room, host.player_id, False)
+    assert ok_dis and not room.auto_deal_enabled
+
+    active2 = room.hand_state.betting.active_player_id
+    await orch.handle_player_action(room, active2, "fold")
+    assert room.status == RoomStatus.BETWEEN_HANDS
+    assert room.timer_controller.kind is None
+
+    # Re-enable Auto-Deal between hands when < 2 funded seated players -> disables automatically
+    await orch.set_auto_deal(room, host.player_id, True)
+    assert room.auto_deal_enabled
+    p2.wants_sit_out = True
+    await asyncio.sleep(0.12)
+    assert room.hand_number == 2
+    assert room.auto_deal_enabled is False
+
 
 
