@@ -185,7 +185,7 @@ export function PartitionTray({
               if (!card) return null;
               const isSelected = swapSource?.group === 'tp' && swapSource.idx === cardIdx;
               return (
-                <motion.div key={card.code} layoutId={`pp-${card.code}`}>
+                <motion.div key={`${cardIdx}-${card.code}`} layoutId={`pp-${cardIdx}`}>
                   <PlayingCard
                     card={card}
                     size="sm"
@@ -210,7 +210,7 @@ export function PartitionTray({
               if (!card) return null;
               const isSelected = swapSource?.group === 'he' && swapSource.idx === cardIdx;
               return (
-                <motion.div key={card.code} layoutId={`pp-${card.code}`}>
+                <motion.div key={`${cardIdx}-${card.code}`} layoutId={`pp-${cardIdx}`}>
                   <PlayingCard
                     card={card}
                     size="sm"

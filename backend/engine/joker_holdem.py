@@ -15,7 +15,11 @@ class JokerHoldemMode(TexasHoldemMode):
     description = "Texas Hold'em with 1–4 wild Jokers in the deck. Five of a Kind is the highest hand."
 
     def build_deck(self, settings: RoomSettings) -> Deck:
-        return Deck(joker_count=settings.joker_count)
+        return Deck(
+            joker_count=settings.joker_count,
+            duplicate_card=settings.duplicate_card_enabled,
+            wild_ace=settings.wild_ace_enabled,
+        )
 
     def _evaluate_player_hand_with_cards(
         self, hole_cards: list[Card], community_cards: list[Card]

@@ -113,3 +113,64 @@ def test_mid_hand_sit_back_in_and_mid_hand_rebuy_promote_to_seated():
     assert p2.stack == 500
     assert p2.status == PlayerStatus.SEATED
 
+
+def test_departed_ledger_and_chip_transfers():
+    mgr = RoomManager()
+    room, host = mgr.create_room("Host", initial_stack=1000)
+    _, p1, _ = mgr.knock_to_join(room.room_id, "Alice")
+    _, p2, _ = mgr.knock_to_join(room.room_id, "Bob")
+    mgr.approve_player(room.room_id, host.player_id, p1.player_id, 1000)
+    mgr.approve_player(room.room_id, host.player_id, p2.player_id, 1000)
+
+    # Bob wins $400 from Alice, then gets kicked / leaves
+    p1.stack = 600
+    p2.stack = 1400
+    ok_kick, _, _ = mgr.kick_player(room.room_id, host.player_id, p2.player_id)
+    assert ok_kick
+    assert len(room.departed_ledger) == 1
+    assert room.departed_ledger[0]["player_id"] == p2.player_id
+    assert room.departed_ledger[0]["total_buy_in"] == 1000
+    assert room.departed_ledger[0]["current_stack"] == 1400
+
+    # Transfer $250 from Host to Alice between hands -> total_buy_in stays unchanged
+    ok_tx, err_tx, sender, recipient, staged = mgr.transfer_chips(
+        room.room_id, host.player_id, p1.player_id, 250
+    )
+    assert ok_tx and not err_tx and not staged
+    assert sender.stack == 750 and sender.total_buy_in == 1000
+    assert recipient.stack == 850 and recipient.total_buy_in == 1000
+
+    # Transfer blocked if sender is live inside an active hand
+    room.status = RoomStatus.PLAYING
+    from types import SimpleNamespace
+    room.hand_state = SimpleNamespace(participant_ids=[host.player_id, p1.player_id])
+    ok_mid, _, _, _, _ = mgr.transfer_chips(room.room_id, host.player_id, p1.player_id, 100)
+    assert not ok_mid
+
+    # Folded sender can still transfer chips cleanly (staged onto active recipient)
+    host.status = PlayerStatus.FOLDED
+    ok_folded, _, _, _, staged_f = mgr.transfer_chips(room.room_id, host.player_id, p1.player_id, 100)
+    assert ok_folded and staged_f
+    assert host.stack == 650
+    assert p1.pending_stack_delta == 100
+
+    # Between hands with stale hand_state (MODE_SELECT / RABBIT_VOTE / showdown) transfers apply immediately
+    host.status = PlayerStatus.SEATED
+    for non_live_status, phase in [
+        (RoomStatus.MODE_SELECT, "showdown"),
+        (RoomStatus.RABBIT_VOTE, "showdown"),
+        (RoomStatus.PLAYING, "showdown"),
+    ]:
+        room.status = non_live_status
+        room.hand_state = SimpleNamespace(participant_ids=[host.player_id, p1.player_id], phase=phase)
+        before_sender = host.stack
+        before_rec = p1.stack
+        ok_nl, err_nl, _, _, staged_nl = mgr.transfer_chips(
+            room.room_id, host.player_id, p1.player_id, 50
+        )
+        assert ok_nl and not err_nl and not staged_nl
+        assert host.stack == before_sender - 50
+        assert p1.stack == before_rec + 50
+
+
+

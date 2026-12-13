@@ -2,7 +2,7 @@ from dataclasses import dataclass
 import secrets
 from typing import Literal
 
-Suit = Literal["s", "h", "d", "c", "j"]
+Suit = Literal["s", "h", "d", "c", "j", "w"]
 
 RANK_NAMES = {
     2: "2",
@@ -21,15 +21,15 @@ RANK_NAMES = {
     15: "JK",
 }
 
-SUIT_SYMBOLS = {"s": "♠", "h": "♥", "d": "♦", "c": "♣", "j": "★"}
-SUIT_ORDER = {"c": 0, "d": 1, "h": 2, "s": 3, "j": 4}
+SUIT_SYMBOLS = {"s": "♠", "h": "♥", "d": "♦", "c": "♣", "j": "★", "w": "✦"}
+SUIT_ORDER = {"c": 0, "d": 1, "h": 2, "s": 3, "w": 4, "j": 5}
 
 _sys_rand = secrets.SystemRandom()
 
 
 @dataclass(frozen=True)
 class Card:
-    """Immutable playing card with rank (2-14, 14=Ace, 15=Joker) and suit ('s','h','d','c','j')."""
+    """Immutable playing card with rank (2-14, 14=Ace, 15=Joker) and suit ('s','h','d','c','j','w')."""
 
     rank: int
     suit: Suit
@@ -40,16 +40,24 @@ class Card:
         return self.suit == "j" or self.rank == 15
 
     @property
+    def is_wild_ace(self) -> bool:
+        return self.suit == "w" and self.rank == 14
+
+    @property
     def code(self) -> str:
         if self.is_joker:
             idx = self.joker_id if self.joker_id > 0 else 1
             return f"JK{idx}"
+        if self.is_wild_ace:
+            return "WA"
         return f"{RANK_NAMES[self.rank]}{self.suit}"
 
     @property
     def label(self) -> str:
         if self.is_joker:
             return f"JK{self.joker_id if self.joker_id > 0 else 1}★"
+        if self.is_wild_ace:
+            return "A✦"
         rank_lbl = "10" if self.rank == 10 else RANK_NAMES[self.rank]
         return f"{rank_lbl}{SUIT_SYMBOLS[self.suit]}"
 
@@ -61,13 +69,17 @@ class Card:
         }
         if self.is_joker:
             data["is_joker"] = True
+        if self.is_wild_ace:
+            data["is_wild_ace"] = True
         return data
 
     @classmethod
     def from_code(cls, code: str) -> "Card":
-        """Parse card shorthand like 'As', 'Th', '10d', '2c', or 'JK1'."""
+        """Parse card shorthand like 'As', 'Th', '10d', '2c', 'JK1', or 'WA'."""
         code = code.strip()
         upper = code.upper()
+        if upper == "WA":
+            return cls(rank=14, suit="w")
         if upper.startswith("JK"):
             suffix = upper[2:] or "1"
             if not suffix.isdigit() or not (1 <= int(suffix) <= 4):
@@ -84,14 +96,26 @@ class Card:
 
 
 class Deck:
-    """Server-side deck (52 standard cards + optional up to 4 Jokers) using CSPRNG shuffle."""
+    """Server-side deck (52 cards + optional Duplicate Card, Wild Ace, and up to 4 Jokers)."""
 
-    def __init__(self, joker_count: int = 0) -> None:
-        self._cards: list[Card] = [
+    def __init__(
+        self,
+        joker_count: int = 0,
+        duplicate_card: bool = False,
+        wild_ace: bool = False,
+    ) -> None:
+        base_52: list[Card] = [
             Card(rank=r, suit=s)  # type: ignore[arg-type]
             for s in ("s", "h", "d", "c")
             for r in range(2, 15)
         ]
+        self._cards: list[Card] = list(base_52)
+        # Execute Duplicate Card BEFORE Wild Ace and Jokers so extra wilds are never duplicated
+        if duplicate_card:
+            dup = _sys_rand.choice(base_52)
+            self._cards.append(Card(rank=dup.rank, suit=dup.suit))
+        if wild_ace:
+            self._cards.append(Card(rank=14, suit="w"))
         clamped_jokers = max(0, min(4, int(joker_count)))
         for idx in range(1, clamped_jokers + 1):
             self._cards.append(Card(rank=15, suit="j", joker_id=idx))

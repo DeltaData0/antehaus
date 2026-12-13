@@ -16,6 +16,20 @@ def evaluate_5card_low_27(cards: list[Card]) -> tuple[tuple[int, tuple[int, ...]
     if len(cards) != 5:
         raise ValueError("evaluate_5card_low_27 requires exactly 5 cards")
 
+    wild_idx = next((i for i, c in enumerate(cards) if c.is_wild_ace), None)
+    if wild_idx is not None:
+        best_score: tuple[int, tuple[int, ...]] | None = None
+        best_label = ""
+        for suit in ("s", "h", "d", "c"):
+            variant = list(cards)
+            variant[wild_idx] = Card(rank=14, suit=suit)  # type: ignore[arg-type]
+            score, label = evaluate_5card_low_27(variant)
+            if best_score is None or score < best_score:
+                best_score = score
+                best_label = label
+        assert best_score is not None
+        return best_score, best_label
+
     ranks = sorted((c.rank for c in cards), reverse=True)
     is_flush = len({c.suit for c in cards}) == 1
     is_straight = len(set(ranks)) == 5 and (ranks[0] - ranks[4] == 4)

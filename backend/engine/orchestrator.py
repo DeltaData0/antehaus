@@ -1,3 +1,4 @@
+from collections import Counter
 import asyncio
 from dataclasses import dataclass, field
 import secrets
@@ -174,7 +175,12 @@ class GameOrchestrator:
                 if hand.roulette_votes_revealed or p.player_id == viewer_id:
                     p_dict["chosen_suit"] = p.chosen_suit
             if hand is not None and p.teased_card_codes:
-                teased_objs = [c.to_dict() for c in p.hole_cards if c.code in p.teased_card_codes]
+                teased_counts = Counter(p.teased_card_codes)
+                teased_objs = []
+                for c in p.hole_cards:
+                    if teased_counts[c.code] > 0:
+                        teased_counts[c.code] -= 1
+                        teased_objs.append(c.to_dict())
                 if teased_objs:
                     p_dict["teased_cards"] = teased_objs
             if is_staged_reveal and hand and p.player_id != viewer_id and p.player_id in revealed_pids:
@@ -313,6 +319,20 @@ class GameOrchestrator:
                 "rabbit_revealed_boards": [[c.to_dict() for c in b] for b in hand.rabbit_revealed_boards],
             }
 
+        ledger_entries = [
+            {
+                "player_id": p.player_id,
+                "display_name": p.display_name,
+                "seat_index": p.seat_index,
+                "total_buy_in": p.total_buy_in,
+                "current_stack": p.stack + p.pending_stack_delta,
+                "left": False,
+                "is_host": p.is_host,
+            }
+            for p in room.seated_players()
+            if p.status != PlayerStatus.PENDING
+        ] + [dict(entry) for entry in room.departed_ledger]
+
         proj: dict[str, Any] = {
             "room_id": room.room_id,
             "host_id": room.host_id,
@@ -326,6 +346,7 @@ class GameOrchestrator:
             "settings": room.settings.to_dict(),
             "pending_settings": room.pending_settings.to_dict() if room.pending_settings else None,
             "players": seated_list,
+            "ledger": ledger_entries,
             "timer": room.timer_controller.current_state(),
             "hand": hand_proj,
             "dealer_log": room.dealer_log[-25:],
@@ -592,7 +613,16 @@ class GameOrchestrator:
             await self.broadcast_room_state(room)
             return False, start_err
 
-        if not skip_announce and self.announce_delay_ms > 0 and room.game_mode != room.last_announced_mode:
+        if room.pending_settings is not None:
+            room.settings = room.pending_settings
+            room.pending_settings = None
+
+        special_sig = room.settings.special_settings_signature()
+        needs_announce = (
+            room.game_mode != room.last_announced_mode
+            or special_sig != room.last_announced_special_sig
+        )
+        if not skip_announce and self.announce_delay_ms > 0 and needs_announce:
             room.status = RoomStatus.MODE_ANNOUNCE
             room.pending_mode_selection = {
                 "announced_mode": mode.name,
@@ -711,8 +741,13 @@ class GameOrchestrator:
             await self.broadcast_room_state(room)
             return False, start_err
 
+        if room.pending_settings is not None:
+            room.settings = room.pending_settings
+            room.pending_settings = None
+
         room.hand_number += 1
         room.last_announced_mode = mode.name
+        room.last_announced_special_sig = room.settings.special_settings_signature()
         for p in room.seated_players():
             p.reset_for_new_hand()
 
@@ -1224,6 +1259,7 @@ class GameOrchestrator:
             "revealed_hands": revealed_hands,
         }
         hand.showdown_result = result
+        await self._apply_72o_bounties(room, hand, winner_ids, reveal_on_win=True)
         await self.broadcast_event(room, "hand:showdown", result)
         busted = self.room_manager.finalize_hand_and_promote_staged(room)
         room.status = RoomStatus.BETWEEN_HANDS
@@ -1248,7 +1284,10 @@ class GameOrchestrator:
         suit_players = [room.players[pid] for pid in hand.roulette_suits if pid in room.players]
         bb = room.settings.big_blind
         matches_by_pid = {
-            p.player_id: sum(1 for c in flop_cards if c.suit == hand.roulette_suits[p.player_id])
+            p.player_id: sum(
+                1 for c in flop_cards
+                if c.suit == hand.roulette_suits[p.player_id] or c.is_wild_ace
+            )
             for p in suit_players
         }
 
@@ -1850,6 +1889,34 @@ class GameOrchestrator:
             return
         await self._conclude_showdown(room)
 
+    async def _collect_bounty_for_winner(
+        self,
+        room: Room,
+        hand: HandState,
+        winner: Player,
+        per_player_amount: int,
+        reveal_on_win: bool,
+        reveal_label: str,
+    ) -> int:
+        participants = self._hand_participants(room)
+        total_bounty = 0
+        for other in participants:
+            if other.player_id == winner.player_id:
+                continue
+            paid = min(other.stack, per_player_amount)
+            other.stack -= paid
+            total_bounty += paid
+        winner.stack += total_bounty
+
+        if reveal_on_win and hand.showdown_result is not None:
+            revealed = hand.showdown_result.setdefault("revealed_hands", {})
+            if winner.player_id not in revealed:
+                revealed[winner.player_id] = {
+                    "cards": [c.to_dict() for c in winner.hole_cards],
+                    "holdem_desc": reveal_label,
+                }
+        return total_bounty
+
     async def _apply_kill_card_bounties(
         self,
         room: Room,
@@ -1862,30 +1929,15 @@ class GameOrchestrator:
             return
         bb = room.settings.big_blind
         r_label = _rank_label(hand.kill_rank)
-        participants = self._hand_participants(room)
 
         for pid in winner_ids:
             winner = room.players.get(pid)
             if not winner or not any(c.rank == hand.kill_rank for c in winner.hole_cards):
                 continue
 
-            total_bounty = 0
-            for other in participants:
-                if other.player_id == pid:
-                    continue
-                paid = min(other.stack, bb)
-                other.stack -= paid
-                total_bounty += paid
-            winner.stack += total_bounty
-
-            if reveal_on_win and hand.showdown_result is not None:
-                revealed = hand.showdown_result.setdefault("revealed_hands", {})
-                if pid not in revealed:
-                    revealed[pid] = {
-                        "cards": [c.to_dict() for c in winner.hole_cards],
-                        "holdem_desc": f"Kill Card {r_label}!",
-                    }
-
+            total_bounty = await self._collect_bounty_for_winner(
+                room, hand, winner, bb, reveal_on_win, f"Kill Card {r_label}!"
+            )
             room.add_log(
                 f"Kill Card Bounty! {winner.display_name} held {r_label} and collected ${total_bounty:,} (${bb}/player)."
             )
@@ -1897,6 +1949,45 @@ class GameOrchestrator:
                     "display_name": winner.display_name,
                     "rank": hand.kill_rank,
                     "rank_label": r_label,
+                    "bounty_total": total_bounty,
+                },
+            )
+
+    async def _apply_72o_bounties(
+        self,
+        room: Room,
+        hand: HandState,
+        winner_ids: list[str],
+        reveal_on_win: bool = False,
+    ) -> None:
+        """Pay configured BB bounty per participant to winners holding strictly 7 and 2 offsuit."""
+        if not room.settings.bounty_72o_enabled or room.settings.bounty_72o_bb <= 0:
+            return
+        per_player_amt = room.settings.bounty_72o_bb * room.settings.big_blind
+
+        for pid in winner_ids:
+            winner = room.players.get(pid)
+            if not winner or len(winner.hole_cards) != 2:
+                continue
+            c0, c1 = winner.hole_cards[0], winner.hole_cards[1]
+            if c0.is_joker or c1.is_joker or c0.is_wild_ace or c1.is_wild_ace:
+                continue
+            if sorted((c0.rank, c1.rank)) != [2, 7] or c0.suit == c1.suit:
+                continue
+
+            total_bounty = await self._collect_bounty_for_winner(
+                room, hand, winner, per_player_amt, reveal_on_win, "7-2 Offsuit Bounty!"
+            )
+            room.add_log(
+                f"72o Bounty! {winner.display_name} won with 7-2o and collected ${total_bounty:,} ({room.settings.bounty_72o_bb} BB/player)."
+            )
+            await self.broadcast_event(
+                room,
+                "hand:bounty_72o",
+                {
+                    "player_id": pid,
+                    "display_name": winner.display_name,
+                    "bounty_bb": room.settings.bounty_72o_bb,
                     "bounty_total": total_bounty,
                 },
             )
@@ -1914,9 +2005,9 @@ class GameOrchestrator:
                 room.players[pid].stack += payout
                 room.add_log(f"{room.players[pid].display_name} won ${payout:,} at showdown.")
 
-        await self._apply_kill_card_bounties(
-            room, hand, list(result.get("winners", [])), reveal_on_win=False
-        )
+        winners_list = list(result.get("winners", []))
+        await self._apply_kill_card_bounties(room, hand, winners_list, reveal_on_win=False)
+        await self._apply_72o_bounties(room, hand, winners_list, reveal_on_win=False)
 
         await self.broadcast_event(room, "hand:showdown", result)
         busted = self.room_manager.finalize_hand_and_promote_staged(room)
@@ -1965,6 +2056,9 @@ class GameOrchestrator:
         }
         hand.showdown_result = result
         await self._apply_kill_card_bounties(
+            room, hand, [winner.player_id], reveal_on_win=True
+        )
+        await self._apply_72o_bounties(
             room, hand, [winner.player_id], reveal_on_win=True
         )
         await self.broadcast_event(room, "hand:showdown", result)
@@ -2219,11 +2313,16 @@ class GameOrchestrator:
         if not isinstance(card_codes, list):
             return False, "Invalid card selection"
 
-        requested = {str(code) for code in card_codes}
-        already = set(player.teased_card_codes)
-        newly_teased = [
-            c for c in player.hole_cards if c.code in requested and c.code not in already
-        ]
+        requested = Counter(str(code) for code in card_codes)
+        already = Counter(player.teased_card_codes)
+        newly_teased = []
+        for c in player.hole_cards:
+            if requested[c.code] > 0:
+                requested[c.code] -= 1
+                if already[c.code] > 0:
+                    already[c.code] -= 1
+                else:
+                    newly_teased.append(c)
         if not newly_teased:
             return False, "Select at least one hidden card to tease"
 

@@ -41,6 +41,20 @@ def evaluate_teenpatti(
     if len(cards) != 3:
         raise ValueError("evaluate_teenpatti requires exactly 3 cards")
 
+    wild_idx = next((i for i, c in enumerate(cards) if c.is_wild_ace), None)
+    if wild_idx is not None:
+        best_score: tuple[int, tuple[float | int, ...]] | None = None
+        best_label = ""
+        for suit in ("s", "h", "d", "c"):
+            variant = list(cards)
+            variant[wild_idx] = Card(rank=14, suit=suit)  # type: ignore[arg-type]
+            score, label = evaluate_teenpatti(variant)
+            if best_score is None or score > best_score:
+                best_score = score
+                best_label = label
+        assert best_score is not None
+        return best_score, best_label
+
     ranks = sorted((c.rank for c in cards), reverse=True)
     r1, r2, r3 = ranks
     is_flush = len({c.suit for c in cards}) == 1

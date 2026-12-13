@@ -33,7 +33,10 @@ class GameMode(ABC):
     description: str = ""
 
     def build_deck(self, settings: RoomSettings) -> Deck:
-        return Deck()
+        return Deck(
+            duplicate_card=settings.duplicate_card_enabled,
+            wild_ace=settings.wild_ace_enabled,
+        )
 
     def validate_can_start(self, eligible_count: int) -> tuple[bool, str]:
         if self.max_players_limit is not None and eligible_count > self.max_players_limit:

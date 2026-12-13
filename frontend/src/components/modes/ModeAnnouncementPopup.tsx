@@ -13,6 +13,17 @@ export function ModeAnnouncementPopup() {
 
   const isAnnouncing = room?.status === 'mode_announce';
   const sel = room?.mode_selection;
+  const activeSettings = room?.pending_settings ?? room?.settings;
+  const activeSpecials: string[] = [];
+  if (activeSettings?.bounty_72o_enabled) {
+    activeSpecials.push(`72o Bounty (${activeSettings.bounty_72o_bb ?? 2} BB)`);
+  }
+  if (activeSettings?.duplicate_card_enabled) {
+    activeSpecials.push('Duplicate Card (5-of-a-Kind)');
+  }
+  if (activeSettings?.wild_ace_enabled) {
+    activeSpecials.push('Wild Ace');
+  }
 
   return (
     <AnimatePresence>
@@ -34,6 +45,23 @@ export function ModeAnnouncementPopup() {
             <h2 className="font-headline-lg text-2xl md:text-3xl text-primary mt-1 tracking-wide">
               {sel.label ?? sel.announced_mode}
             </h2>
+            {activeSpecials.length > 0 && (
+              <div className="mt-3 pt-3 border-t border-outline-variant/25">
+                <span className="font-label-fine text-[9px] uppercase tracking-widest text-outline block mb-1.5">
+                  Active Special Settings
+                </span>
+                <div className="flex flex-wrap items-center justify-center gap-1.5">
+                  {activeSpecials.map((label) => (
+                    <span
+                      key={label}
+                      className="px-2.5 py-0.5 rounded-full bg-primary/15 border border-primary/45 font-label-fine text-[10px] text-primary font-bold"
+                    >
+                      {label}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
             <p className="font-label-fine text-[11px] text-on-surface-variant uppercase tracking-widest mt-3">
               Dealing cards in {Math.max(1, secondsLeft)}s…
             </p>

@@ -127,7 +127,7 @@ export function SeatPod({
             const angle = (idx - mid) * 5;
             return (
               <div
-                key={c.code}
+                key={`${idx}-${c.code}`}
                 style={{ transform: `rotate(${angle}deg)` }}
                 className="origin-bottom flex-shrink-0"
               >
@@ -202,9 +202,9 @@ export function SeatPod({
             className={`flex ${usedPillCards.length > 3 ? '-space-x-2.5 md:-space-x-2' : '-space-x-1 md:-space-x-1.5'} ml-auto flex-shrink-0`}
             title="Used Cards"
           >
-            {usedPillCards.slice(0, 5).map((c) => (
+            {usedPillCards.slice(0, 5).map((c, idx) => (
               <PlayingCard
-                key={c.code}
+                key={`${idx}-${c.code}`}
                 card={c}
                 size="sm"
                 className="flex-shrink-0 !w-5 !h-8 md:!w-6 md:!h-9"

@@ -1,10 +1,11 @@
-export type Suit = 's' | 'h' | 'd' | 'c' | 'j';
+export type Suit = 's' | 'h' | 'd' | 'c' | 'j' | 'w';
 
 export interface Card {
   rank: number; // 2..14 (14=A), 15=Joker
   suit: Suit;
   code: string;
   is_joker?: boolean;
+  is_wild_ace?: boolean;
 }
 
 export type PlayerStatus =
@@ -109,6 +110,21 @@ export interface RoomSettings {
   max_players: number;
   rabbit_hunting_enabled: boolean;
   rabbit_vote_threshold: number;
+  bounty_72o_enabled?: boolean;
+  bounty_72o_bb?: number;
+  duplicate_card_enabled?: boolean;
+  wild_ace_enabled?: boolean;
+}
+
+export interface LedgerEntry {
+  player_id: string;
+  display_name: string;
+  seat_index: number | null;
+  total_buy_in: number;
+  current_stack: number;
+  left?: boolean;
+  left_at_hand?: number;
+  is_host?: boolean;
 }
 
 export interface PlayerProjection {
@@ -305,6 +321,7 @@ export interface RoomProjection {
   settings: RoomSettings;
   pending_settings: RoomSettings | null;
   players: PlayerProjection[];
+  ledger?: LedgerEntry[];
   timer: TimerState;
   hand: HandProjection | null;
   dealer_log: string[];

@@ -23,7 +23,7 @@ export function HeroZone() {
   const { showCards, teaseCards, toggleSitOut } = useActions();
   const { secondsLeft, isPaused } = useTimer();
   const [teasingMode, setTeasingMode] = useState(false);
-  const [selectedTeaseCodes, setSelectedTeaseCodes] = useState<string[]>([]);
+  const [selectedTeaseIndices, setSelectedTeaseIndices] = useState<number[]>([]);
 
   const currentHandNum = room?.hand?.hand_number ?? 0;
   const currentPhase = room?.hand?.phase ?? '';
@@ -31,7 +31,7 @@ export function HeroZone() {
 
   useEffect(() => {
     setTeasingMode(false);
-    setSelectedTeaseCodes([]);
+    setSelectedTeaseIndices([]);
   }, [currentHandNum]);
 
   useEffect(() => {
@@ -42,7 +42,7 @@ export function HeroZone() {
       currentPhase === 'showdown'
     ) {
       setTeasingMode(false);
-      setSelectedTeaseCodes([]);
+      setSelectedTeaseIndices([]);
     }
   }, [myStatus, currentPhase]);
 
@@ -83,15 +83,27 @@ export function HeroZone() {
   const isPostRound = room.status === 'between_hands' || room.status === 'rabbit_vote';
   const alreadyRevealed = Boolean(hand?.showdown_result?.revealed_hands?.[me.player_id]);
   const canShowCards = isPostRound && myCards.length > 0 && !alreadyRevealed;
-  const teasedSet = new Set((me.teased_cards ?? []).map((c) => c.code));
-  const selectedTeaseSet = new Set(selectedTeaseCodes);
+  const teasedCounts: Record<string, number> = {};
+  for (const c of me.teased_cards ?? []) {
+    teasedCounts[c.code] = (teasedCounts[c.code] ?? 0) + 1;
+  }
+  const selectedTeaseSet = new Set(selectedTeaseIndices);
   const canTeaseCards = Boolean(
     room.status === 'playing' &&
       inHand &&
       !isPickingTray &&
       phase !== 'reveal' &&
       phase !== 'showdown' &&
-      myCards.some((c) => !teasedSet.has(c.code))
+      (() => {
+        const rem = { ...teasedCounts };
+        return myCards.some((c) => {
+          if ((rem[c.code] ?? 0) > 0) {
+            rem[c.code] -= 1;
+            return false;
+          }
+          return true;
+        });
+      })()
   );
 
   const isStagedOrSettledSplit = Boolean(
@@ -143,6 +155,15 @@ export function HeroZone() {
                   ? '5C'
                   : 'TP';
   }
+
+  const remTeasedSlots = { ...teasedCounts };
+  const heroTeasedSlots = heroPokerCards.map((c) => {
+    if ((remTeasedSlots[c.code] ?? 0) > 0) {
+      remTeasedSlots[c.code] -= 1;
+      return true;
+    }
+    return false;
+  });
 
   const initials = me.display_name
     .split(/\s+/)
@@ -216,20 +237,20 @@ export function HeroZone() {
               {heroPokerCards.map((card, idx) => {
                 const mid = (heroPokerCards.length - 1) / 2;
                 const angle = (idx - mid) * 6;
-                const isAlreadyTeased = teasedSet.has(card.code);
-                const isSelectedForTease = teasingMode && selectedTeaseSet.has(card.code);
+                const isAlreadyTeased = Boolean(heroTeasedSlots[idx]);
+                const isSelectedForTease = teasingMode && selectedTeaseSet.has(idx);
                 const isDulled = teasingMode && !isAlreadyTeased && !isSelectedForTease;
                 const toggleTeaseSelect = () => {
                   if (!teasingMode || isAlreadyTeased) return;
-                  setSelectedTeaseCodes((prev) =>
-                    prev.includes(card.code)
-                      ? prev.filter((c) => c !== card.code)
-                      : [...prev, card.code]
+                  setSelectedTeaseIndices((prev) =>
+                    prev.includes(idx)
+                      ? prev.filter((i) => i !== idx)
+                      : [...prev, idx]
                   );
                 };
                 return (
                   <div
-                    key={`${hand?.hand_number}-${card.code}`}
+                    key={`${hand?.hand_number}-${idx}-${card.code}`}
                     style={{ transform: `rotate(${angle}deg)` }}
                     className={`origin-bottom transition-all ${
                       teasingMode ? '' : 'hover:-translate-y-2'
@@ -266,19 +287,22 @@ export function HeroZone() {
                 type="button"
                 onClick={() => {
                   if (!teasingMode) {
-                    setSelectedTeaseCodes([]);
+                    setSelectedTeaseIndices([]);
                     setTeasingMode(true);
                     return;
                   }
-                  if (selectedTeaseCodes.length > 0) {
-                    teaseCards(selectedTeaseCodes);
+                  const codesToTease = selectedTeaseIndices
+                    .map((i) => heroPokerCards[i]?.code)
+                    .filter((c): c is string => Boolean(c));
+                  if (codesToTease.length > 0) {
+                    teaseCards(codesToTease);
                   }
                   setTeasingMode(false);
-                  setSelectedTeaseCodes([]);
+                  setSelectedTeaseIndices([]);
                 }}
                 className={`px-2.5 py-0.5 rounded-full shadow-md flex items-center gap-1 border font-label-fine text-[10px] uppercase tracking-wider font-bold transition-colors ${
                   teasingMode
-                    ? selectedTeaseCodes.length > 0
+                    ? selectedTeaseIndices.length > 0
                       ? 'bg-primary text-on-primary border-primary-fixed hover:brightness-105'
                       : 'bg-surface-container-high text-on-surface-variant border-outline-variant/60 hover:text-primary'
                     : 'bg-surface-container-lowest/95 hover:bg-primary-container text-primary hover:text-on-primary border-primary/50'
@@ -287,8 +311,8 @@ export function HeroZone() {
                 <MaterialIcon name="visibility" className="text-[13px]" />
                 <span>
                   {teasingMode
-                    ? selectedTeaseCodes.length > 0
-                      ? `Confirm Tease (${selectedTeaseCodes.length})`
+                    ? selectedTeaseIndices.length > 0
+                      ? `Confirm Tease (${selectedTeaseIndices.length})`
                       : 'Cancel Tease'
                     : 'Tease Cards'}
                 </span>
@@ -407,9 +431,9 @@ export function HeroZone() {
               {heroUsedLabel}
             </span>
             <div className={`flex ${heroUsedCards.length > 3 ? '-space-x-2.5' : '-space-x-1.5'} flex-shrink-0`}>
-              {heroUsedCards.map((card) => (
+              {heroUsedCards.map((card, idx) => (
                 <PlayingCard
-                  key={`${hand?.hand_number}-used-${card.code}`}
+                  key={`${hand?.hand_number}-used-${idx}-${card.code}`}
                   card={card}
                   size="sm"
                   className="flex-shrink-0 !w-6 !h-9 md:!w-7 md:!h-10"

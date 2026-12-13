@@ -29,6 +29,20 @@ def evaluate_5card_with_jokers(cards: list[Card]) -> tuple[tuple[int, tuple[int,
     if len(cards) != 5:
         raise ValueError("evaluate_5card_with_jokers requires exactly 5 cards")
 
+    wild_idx = next((i for i, c in enumerate(cards) if c.is_wild_ace), None)
+    if wild_idx is not None:
+        best_score: tuple[int, tuple[int, ...]] | None = None
+        best_label = ""
+        for suit in ("s", "h", "d", "c"):
+            variant = list(cards)
+            variant[wild_idx] = Card(rank=14, suit=suit)  # type: ignore[arg-type]
+            score, label = evaluate_5card_with_jokers(variant)
+            if best_score is None or score > best_score:
+                best_score = score
+                best_label = label
+        assert best_score is not None
+        return best_score, best_label
+
     naturals = [c for c in cards if not c.is_joker]
     jokers = 5 - len(naturals)
     if jokers == 0:
@@ -74,8 +88,8 @@ def evaluate_5card_with_jokers(cards: list[Card]) -> tuple[tuple[int, tuple[int,
                     (trip_r, pair_r),
                 ), f"Full House, {PLURAL_RANK_LABELS[trip_r]} full of {PLURAL_RANK_LABELS[pair_r]}"
 
-    # 5: Flush
-    if same_suit and distinct_nat_ranks:
+    # 5: Flush (allowed with duplicated suited cards too)
+    if same_suit:
         flush_ranks = _fill_high_ranks(ranks, jokers, set())
         return (5, tuple(flush_ranks)), f"Flush, {RANK_NAMES[flush_ranks[0]]} High"
 

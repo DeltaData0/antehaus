@@ -22,6 +22,20 @@ def evaluate_5card(cards: list[Card]) -> tuple[tuple[int, tuple[int, ...]], str]
     if len(cards) != 5:
         raise ValueError("evaluate_5card requires exactly 5 cards")
 
+    wild_idx = next((i for i, c in enumerate(cards) if c.is_wild_ace), None)
+    if wild_idx is not None:
+        best_score: tuple[int, tuple[int, ...]] | None = None
+        best_label = ""
+        for suit in ("s", "h", "d", "c"):
+            variant = list(cards)
+            variant[wild_idx] = Card(rank=14, suit=suit)  # type: ignore[arg-type]
+            score, label = evaluate_5card(variant)
+            if best_score is None or score > best_score:
+                best_score = score
+                best_label = label
+        assert best_score is not None
+        return best_score, best_label
+
     ranks = sorted((c.rank for c in cards), reverse=True)
     is_flush = len({c.suit for c in cards}) == 1
     straight_top = _straight_high(ranks)
@@ -30,6 +44,9 @@ def evaluate_5card(cards: list[Card]) -> tuple[tuple[int, tuple[int, ...]], str]
     groups = sorted(counts.items(), key=lambda kv: (kv[1], kv[0]), reverse=True)
     pattern = tuple(cnt for _, cnt in groups)
     ordered_ranks = tuple(r for r, _ in groups)
+
+    if pattern == (5,):
+        return (9, (ordered_ranks[0],)), f"Five of a Kind, {PLURAL_RANK_LABELS[ordered_ranks[0]]}"
 
     if is_flush and straight_top is not None:
         label = "Royal Flush" if straight_top == 14 else f"Straight Flush, {RANK_NAMES[straight_top]} High"

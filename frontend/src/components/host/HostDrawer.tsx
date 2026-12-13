@@ -5,6 +5,7 @@ import { useActions } from '../../hooks/useActions';
 import { useTimer } from '../../hooks/useTimer';
 import { CategoryMeta, GameModeName, ModeMeta, ModeSelectionPolicy } from '../../store/types';
 import { MaterialIcon } from '../shared/MaterialIcon';
+import { SpecialSettingsModal } from './SpecialSettingsModal';
 import { drawerSlideVariants } from '../../animations/presets';
 
 const DEFAULT_CATEGORIES: CategoryMeta[] = [
@@ -123,6 +124,7 @@ export function HostDrawer() {
   const [categoryDraft, setCategoryDraft] = useState<string>('all');
   const [browseCategory, setBrowseCategory] = useState<string>('all');
   const [rabbitEnabledDraft, setRabbitEnabledDraft] = useState(true);
+  const [specialSettingsOpen, setSpecialSettingsOpen] = useState(false);
 
   useEffect(() => {
     if (!room) return;
@@ -184,6 +186,7 @@ export function HostDrawer() {
   };
 
   return (
+    <>
     <AnimatePresence>
       {open && (
         <div className="fixed inset-0 z-50 bg-surface-container-lowest/70 backdrop-blur-md flex justify-end">
@@ -455,6 +458,48 @@ export function HostDrawer() {
                     );
                   })}
                 </div>
+
+                {/* Special Settings row just below Game Modes */}
+                {(() => {
+                  const eff = room.pending_settings ?? room.settings;
+                  const activeCount =
+                    (eff.bounty_72o_enabled ? 1 : 0) +
+                    (eff.duplicate_card_enabled ? 1 : 0) +
+                    (eff.wild_ace_enabled ? 1 : 0);
+                  return (
+                    <div className="mt-3 pt-3 border-t border-outline-variant/25">
+                      <button
+                        type="button"
+                        onClick={() => setSpecialSettingsOpen(true)}
+                        className="w-full flex items-center justify-between gap-3 px-4 py-2.5 rounded-xl bg-surface-container-high hover:bg-surface-bright border border-primary/35 hover:border-primary/70 transition-all"
+                      >
+                        <div className="flex items-center gap-2.5">
+                          <MaterialIcon name="auto_awesome" className="text-primary text-[18px]" />
+                          <div className="text-left">
+                            <span className="font-label-action text-xs font-bold uppercase tracking-wider text-on-surface block">
+                              Special Settings
+                            </span>
+                            <span className="font-label-fine text-[10px] text-outline">
+                              72o Bounty, Duplicate Card, Wild Ace across all modes
+                            </span>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <span
+                            className={`px-2 py-0.5 rounded-full font-label-fine text-[9px] uppercase font-bold ${
+                              activeCount > 0
+                                ? 'bg-primary text-on-primary'
+                                : 'bg-surface-container text-outline'
+                            }`}
+                          >
+                            {activeCount > 0 ? `${activeCount} Active` : 'None'}
+                          </span>
+                          <MaterialIcon name="chevron_right" className="text-outline text-[18px]" />
+                        </div>
+                      </button>
+                    </div>
+                  );
+                })()}
               </section>
 
               {/* SECTION 3: GAME MODE SELECTOR & POLICY */}
@@ -657,6 +702,48 @@ export function HostDrawer() {
                     );
                   })}
                 </div>
+
+                {/* Special Settings row just below Game Modes */}
+                {(() => {
+                  const eff = room.pending_settings ?? room.settings;
+                  const activeCount =
+                    (eff.bounty_72o_enabled ? 1 : 0) +
+                    (eff.duplicate_card_enabled ? 1 : 0) +
+                    (eff.wild_ace_enabled ? 1 : 0);
+                  return (
+                    <div className="mt-3 pt-3 border-t border-outline-variant/25">
+                      <button
+                        type="button"
+                        onClick={() => setSpecialSettingsOpen(true)}
+                        className="w-full flex items-center justify-between gap-3 px-4 py-2.5 rounded-xl bg-surface-container-high hover:bg-surface-bright border border-primary/35 hover:border-primary/70 transition-all"
+                      >
+                        <div className="flex items-center gap-2.5">
+                          <MaterialIcon name="auto_awesome" className="text-primary text-[18px]" />
+                          <div className="text-left">
+                            <span className="font-label-action text-xs font-bold uppercase tracking-wider text-on-surface block">
+                              Special Settings
+                            </span>
+                            <span className="font-label-fine text-[10px] text-outline">
+                              72o Bounty, Duplicate Card, Wild Ace across all modes
+                            </span>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <span
+                            className={`px-2 py-0.5 rounded-full font-label-fine text-[9px] uppercase font-bold ${
+                              activeCount > 0
+                                ? 'bg-primary text-on-primary'
+                                : 'bg-surface-container text-outline'
+                            }`}
+                          >
+                            {activeCount > 0 ? `${activeCount} Active` : 'None'}
+                          </span>
+                          <MaterialIcon name="chevron_right" className="text-outline text-[18px]" />
+                        </div>
+                      </button>
+                    </div>
+                  );
+                })()}
               </section>
 
               {/* SECTION 4: SEATED PLAYER ROSTER & STACKS (X/8 SEATS) */}
@@ -920,6 +1007,11 @@ export function HostDrawer() {
         </div>
       )}
     </AnimatePresence>
+    <SpecialSettingsModal
+      open={specialSettingsOpen}
+      onClose={() => setSpecialSettingsOpen(false)}
+    />
+  </>
   );
 }
 

@@ -30,6 +30,9 @@ export function getCardImageSrc(card: Card): string {
   if (card.is_joker || card.suit === 'j' || card.rank === 15) {
     return '/cards/JOKER.png';
   }
+  if (card.is_wild_ace || card.suit === 'w') {
+    return '/cards/WILD_ACE.png';
+  }
   const rank = ASSET_RANK[card.rank] ?? String(card.rank);
   const suit = card.suit.toUpperCase();
   return `/cards/${rank}${suit}.png`;
@@ -149,6 +152,7 @@ interface CardFaceContentProps {
 /** Shared card front face with instant vector-text fallback until the cached PNG decodes. */
 export function CardFaceContent({ card, size = 'md', badge }: CardFaceContentProps) {
   const isJoker = Boolean(card.is_joker || card.suit === 'j' || card.rank === 15);
+  const isWildAce = Boolean(card.is_wild_ace || card.suit === 'w');
   const rawSrc = getCardImageSrc(card);
   const { imgSrc, loaded, handleLoad, handleError } = useCachedCardSrc(rawSrc);
 
@@ -158,7 +162,20 @@ export function CardFaceContent({ card, size = 'md', badge }: CardFaceContentPro
   return (
     <>
       {/* Crisp instant fallback face shown only until the PNG finishes loading/decoding */}
-      {!loaded && (
+      {!loaded && isWildAce && (
+        <div className="absolute inset-0 rounded-[5px] border border-primary/70 bg-gradient-to-b from-[#faf8f5] to-[#f2e8cf] flex flex-col items-center justify-center leading-none font-bold pointer-events-none">
+          <span className={`${size === 'sm' ? 'text-[11px]' : 'text-sm md:text-base'} text-[#1b1f24]`}>
+            A
+          </span>
+          <span className={`${size === 'sm' ? 'text-[7px]' : 'text-[9px] md:text-[10px]'} tracking-tight mt-0.5`}>
+            <span className="text-[#1b1f24]">♠</span>
+            <span className="text-[#b91c1c]">♥</span>
+            <span className="text-[#15803d]">♦</span>
+            <span className="text-[#a16207]">♣</span>
+          </span>
+        </div>
+      )}
+      {!loaded && !isWildAce && (
         <div
           className={`absolute inset-0 rounded-[5px] border border-black/15 bg-[#faf8f5] flex flex-col items-center justify-center leading-none font-bold pointer-events-none ${suitMeta.colorClass}`}
         >
@@ -169,7 +186,7 @@ export function CardFaceContent({ card, size = 'md', badge }: CardFaceContentPro
 
       <img
         src={imgSrc}
-        alt={isJoker ? 'Joker' : card.code}
+        alt={isJoker ? 'Joker' : isWildAce ? 'Wild Ace' : card.code}
         draggable={false}
         loading="eager"
         decoding="async"

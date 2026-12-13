@@ -84,7 +84,7 @@ export function Partition321Tray({ cards }: { cards: Card[] }) {
                 const isSelected =
                   swapSource?.groupIdx === gi && swapSource.cardIdx === cardIdx;
                 return (
-                  <motion.div key={card.code} layoutId={`p321-${card.code}`}>
+                  <motion.div key={`${cardIdx}-${card.code}`} layoutId={`p321-${cardIdx}`}>
                     <PlayingCard
                       card={card}
                       size="sm"

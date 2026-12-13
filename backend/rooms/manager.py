@@ -355,8 +355,79 @@ class RoomManager:
 
         room.players.pop(player_id, None)
         self._sessions.pop(player.session_token, None)
+        if player.seat_index is not None:
+            cashed_out = max(0, player.stack + player.pending_stack_delta)
+            room.departed_ledger.append(
+                {
+                    "player_id": player.player_id,
+                    "display_name": player.display_name,
+                    "seat_index": player.seat_index,
+                    "total_buy_in": player.total_buy_in,
+                    "current_stack": cashed_out,
+                    "left": True,
+                    "left_at_hand": room.hand_number,
+                }
+            )
         room.add_log(f"{player.display_name} was removed from the table.")
         return True, "", player
+
+    def transfer_chips(
+        self, room_id: str, from_id: str, to_id: str, amount: int
+    ) -> tuple[bool, str, Optional[Player], Optional[Player], bool]:
+        """Transfer chips directly from one seated player's stack to another without altering Buy-In."""
+        room = self.get_room(room_id)
+        if not room:
+            return False, "Room not found", None, None, False
+        if from_id == to_id:
+            return False, "Cannot send chips to yourself", None, None, False
+        sender = room.players.get(from_id)
+        recipient = room.players.get(to_id)
+        if not sender or sender.seat_index is None:
+            return False, "Sender is not seated at the table", None, None, False
+        if not recipient or recipient.seat_index is None:
+            return False, "Recipient is not seated at the table", None, None, False
+
+        try:
+            clean_amt = int(amount)
+        except (TypeError, ValueError):
+            return False, "Invalid transfer amount", None, None, False
+        if clean_amt <= 0:
+            return False, "Transfer amount must be positive", None, None, False
+
+        in_live_hand = (
+            room.status in (RoomStatus.PLAYING, RoomStatus.PAUSED)
+            and room.hand_state is not None
+            and getattr(room.hand_state, "phase", None) != "showdown"
+        )
+        hand_participants = set(room.hand_state.participant_ids) if (in_live_hand and room.hand_state) else set()
+        if in_live_hand and from_id in hand_participants and sender.status in (
+            PlayerStatus.SEATED,
+            PlayerStatus.ALL_IN,
+        ):
+            return False, "Finish or fold the active hand before sending chips", None, None, False
+
+        if sender.stack < clean_amt:
+            return False, "Insufficient stack for this transfer", None, None, False
+
+        sender.stack -= clean_amt
+        if sender.stack <= 0:
+            sender.stack = 0
+            sender.status = PlayerStatus.SITTING_OUT
+
+        recipient_staged = in_live_hand and to_id in hand_participants
+        if recipient_staged:
+            recipient.pending_stack_delta += clean_amt
+            room.add_log(
+                f"{sender.display_name} sent ${clean_amt:,} to {recipient.display_name} (applies next hand)."
+            )
+        else:
+            recipient.stack += clean_amt
+            if recipient.status == PlayerStatus.SITTING_OUT and not recipient.wants_sit_out:
+                recipient.status = PlayerStatus.SEATED
+            room.add_log(
+                f"{sender.display_name} sent ${clean_amt:,} to {recipient.display_name}."
+            )
+        return True, "", sender, recipient, recipient_staged
 
     def finalize_hand_and_promote_staged(self, room: Room) -> list[str]:
         """Apply staged mutations and transition 0-chip players to SITTING_OUT after hand ends."""

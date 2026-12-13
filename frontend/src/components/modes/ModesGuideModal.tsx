@@ -269,6 +269,29 @@ export function ModesGuideModal() {
                 </div>
               ) : (
                 <div className="p-4 flex flex-col gap-3 overflow-hidden">
+                  {(() => {
+                    const eff = room.pending_settings ?? room.settings;
+                    const activeSpecials: string[] = [];
+                    if (eff.bounty_72o_enabled) activeSpecials.push(`72o Bounty (${eff.bounty_72o_bb ?? 2} BB)`);
+                    if (eff.duplicate_card_enabled) activeSpecials.push('Duplicate Card (5-of-a-Kind)');
+                    if (eff.wild_ace_enabled) activeSpecials.push('Wild Ace');
+                    if (activeSpecials.length === 0) return null;
+                    return (
+                      <div className="px-3 py-2 rounded-xl bg-primary/10 border border-primary/35 flex flex-wrap items-center gap-1.5">
+                        <span className="font-label-fine text-[9px] uppercase tracking-wider text-primary font-bold mr-1">
+                          Active Special Settings:
+                        </span>
+                        {activeSpecials.map((lbl) => (
+                          <span
+                            key={lbl}
+                            className="px-2 py-0.5 rounded-full bg-surface-container-lowest border border-primary/40 font-label-fine text-[9px] text-primary font-bold"
+                          >
+                            {lbl}
+                          </span>
+                        ))}
+                      </div>
+                    );
+                  })()}
                   <div className="flex flex-wrap items-center gap-1.5">
                     {categories.map((cat) => (
                       <button

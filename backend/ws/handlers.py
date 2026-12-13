@@ -228,6 +228,30 @@ class MessageRouter:
             await self.orchestrator.broadcast_room_state(room)
             return
 
+        if msg_type == "player:send_chips":
+            target_id = str(payload.get("target_player_id", ""))
+            amt = int(payload.get("amount", 0))
+            ok, err, sender, recipient, staged = self.room_manager.transfer_chips(
+                room_id, player_id, target_id, amt
+            )
+            if not ok or not sender or not recipient:
+                await self._send_error(websocket, "TRANSFER_ERROR", err)
+                return
+            await self.orchestrator.broadcast_event(
+                room,
+                "player:chips_sent",
+                {
+                    "from_id": sender.player_id,
+                    "from_name": sender.display_name,
+                    "to_id": recipient.player_id,
+                    "to_name": recipient.display_name,
+                    "amount": amt,
+                    "staged": staged,
+                },
+            )
+            await self.orchestrator.broadcast_room_state(room)
+            return
+
         if msg_type == "host:approve":
             target_id = str(payload.get("player_id", ""))
             raw_buy_in = payload.get("buy_in_amount")

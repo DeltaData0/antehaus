@@ -61,6 +61,10 @@ export function useActions() {
     wsClient.send('player:request_rebuy', { amount });
   }, []);
 
+  const sendChips = useCallback((targetPlayerId: string, amount: number) => {
+    wsClient.send('player:send_chips', { target_player_id: targetPlayerId, amount });
+  }, []);
+
   const showCards = useCallback(() => {
     wsClient.send('player:show_cards', {});
   }, []);
@@ -155,6 +159,7 @@ export function useActions() {
     selectKillCard,
     voteRabbit,
     requestRebuy,
+    sendChips,
     showCards,
     teaseCards,
     toggleSitOut,

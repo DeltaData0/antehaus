@@ -410,6 +410,29 @@ class AntehausWSClient {
         break;
       }
 
+      case 'player:chips_sent': {
+        const fromName = String(p.from_name ?? 'Player');
+        const toName = String(p.to_name ?? 'Player');
+        const amt = Number(p.amount ?? 0);
+        const staged = Boolean(p.staged);
+        store.pushToast(
+          `${fromName} sent $${amt.toLocaleString()} to ${toName}${staged ? ' (next hand)' : ''}`,
+          'gold'
+        );
+        break;
+      }
+
+      case 'hand:bounty_72o': {
+        const name = String(p.display_name ?? 'Winner');
+        const total = Number(p.bounty_total ?? 0);
+        const bb = Number(p.bounty_bb ?? 1);
+        store.pushToast(
+          `72o Bounty! ${name} collected $${total.toLocaleString()} (${bb} BB/player)`,
+          'gold'
+        );
+        break;
+      }
+
       case 'vote:rabbit_start': {
         store.setMyRabbitVote(null);
         store.setTimerSnapshot('rabbit_vote', Number(p.timeout_ms), Number(p.timeout_ms), null, false);

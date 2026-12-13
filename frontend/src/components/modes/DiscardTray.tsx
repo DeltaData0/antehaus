@@ -32,7 +32,7 @@ export function DiscardTray({ cards }: { cards: Card[] }) {
       <div className="flex items-center gap-2">
         {cards.map((card, idx) => (
           <PlayingCard
-            key={card.code}
+            key={`${idx}-${card.code}`}
             card={card}
             size="sm"
             index={idx}

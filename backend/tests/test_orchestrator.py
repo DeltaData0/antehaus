@@ -1,8 +1,13 @@
 import asyncio
 import pytest
 
+from engine.deck import Card, Deck
 from engine.orchestrator import GameOrchestrator
 from engine.timer import TimerKind
+from evaluators.holdem_eval import evaluate_5card
+from evaluators.joker_eval import evaluate_5card_with_jokers
+from evaluators.lowball_eval import evaluate_5card_low_27
+from evaluators.teenpatti_eval import evaluate_teenpatti
 from rooms.manager import RoomManager
 from rooms.models import PlayerStatus, RoomStatus
 
@@ -270,6 +275,125 @@ async def test_auto_deal_schedules_after_showdown_and_stops_when_disabled_or_und
     await asyncio.sleep(0.12)
     assert room.hand_number == 2
     assert room.auto_deal_enabled is False
+
+
+@pytest.mark.asyncio
+async def test_special_settings_deck_evaluators_bounty_and_announce():
+    # 1. Deck execution order: Duplicate Card executes before Wild Ace and Jokers
+    d = Deck(joker_count=2, duplicate_card=True, wild_ace=True)
+    all_cards = d.draw(d.remaining_count)
+    assert len(all_cards) == 56  # 52 + 1 dup + 1 Wild Ace + 2 Jokers
+    assert sum(1 for c in all_cards if c.is_wild_ace) == 1
+    assert sum(1 for c in all_cards if c.is_joker) == 2
+
+    # 2. Five of a Kind & Wild Ace across evaluators
+    five_kings = [Card.from_code("Ks"), Card.from_code("Ks"), Card.from_code("Kh"), Card.from_code("Kd"), Card.from_code("Kc")]
+    sc5k, lbl5k = evaluate_5card(five_kings)
+    assert sc5k[0] == 9 and "Five of a Kind" in lbl5k
+
+    wild_ace_royal = [Card.from_code("WA"), Card.from_code("Ks"), Card.from_code("Qs"), Card.from_code("Js"), Card.from_code("Ts")]
+    sc_wa, lbl_wa = evaluate_5card(wild_ace_royal)
+    assert sc_wa[0] == 8 and lbl_wa == "Royal Flush"
+
+    five_aces_wa = [Card.from_code("WA"), Card.from_code("As"), Card.from_code("Ah"), Card.from_code("Ad"), Card.from_code("Ac")]
+    sc5a, lbl5a = evaluate_5card(five_aces_wa)
+    assert sc5a[0] == 9 and "Five of a Kind, Aces" in lbl5a
+
+    sc_jk_wa, lbl_jk_wa = evaluate_5card_with_jokers([Card.from_code("WA"), Card.from_code("JK1"), Card.from_code("Ks"), Card.from_code("Qs"), Card.from_code("Js")])
+    assert sc_jk_wa[0] == 8 and lbl_jk_wa == "Royal Flush"
+
+    sc_tp, lbl_tp = evaluate_teenpatti([Card.from_code("WA"), Card.from_code("Kh"), Card.from_code("Qh")])
+    assert sc_tp[0] == 4 and "Pure Sequence" in lbl_tp
+
+    sc_low, _ = evaluate_5card_low_27([Card.from_code("WA"), Card.from_code("7s"), Card.from_code("5s"), Card.from_code("4s"), Card.from_code("2s")])
+    assert sc_low[0] == 0  # Wild Ace picks non-spade suit to avoid Flush penalty
+
+    # 3. 72o Bounty + Special Settings ModeAnnouncement trigger + Ledger projection
+    mgr = RoomManager()
+    events: list[tuple[str, dict]] = []
+
+    async def emit(pid: str, msg_type: str, payload: dict, seq):
+        events.append((msg_type, payload))
+
+    orch = GameOrchestrator(mgr, emit, runout_delay_s=0.0, announce_delay_ms=100)
+    room, host = mgr.create_room(
+        "Host",
+        {"bounty_72o_enabled": True, "bounty_72o_bb": 3, "big_blind": 20, "small_blind": 10},
+        initial_stack=1000,
+    )
+    _, p2, _ = mgr.knock_to_join(room.room_id, "Bob")
+    mgr.approve_player(room.room_id, host.player_id, p2.player_id, 1000)
+
+    # First hand triggers MODE_ANNOUNCE; wait for deal
+    await orch.start_hand(room)
+    assert room.status == RoomStatus.MODE_ANNOUNCE
+    await asyncio.sleep(0.16)
+    assert room.status == RoomStatus.PLAYING
+
+    # Force host to hold strictly 7-2 offsuit and win by Bob folding
+    host.hole_cards = [Card.from_code("7s"), Card.from_code("2h")]
+    active_pid = room.hand_state.betting.active_player_id
+    if active_pid == host.player_id:
+        await orch.handle_player_action(room, host.player_id, "raise", 40)
+    await orch.handle_player_action(room, p2.player_id, "fold")
+
+    # Bounty = 3 * 20 = $60 transferred from Bob to Host + revealed 7-2o
+    assert host.player_id in room.hand_state.showdown_result["revealed_hands"]
+    bounty_ev = [e for e in events if e[0] == "hand:bounty_72o"]
+    assert bounty_ev and bounty_ev[0][1]["bounty_total"] == 60
+    assert host.stack + p2.stack == 2000
+
+    # Same settings & mode -> skip announce on Hand #2; changing special setting -> triggers announce again!
+    await orch.start_hand(room)
+    assert room.status == RoomStatus.PLAYING
+    active2 = room.hand_state.betting.active_player_id
+    await orch.handle_player_action(room, active2, "fold")
+
+    room.settings = room.settings.copy_with({"wild_ace_enabled": True})
+    await orch.start_hand(room)
+    assert room.status == RoomStatus.MODE_ANNOUNCE
+
+    # Kick p2 -> p2 remains in projected ledger with left=True
+    mgr.kick_player(room.room_id, host.player_id, p2.player_id)
+    proj = orch.project_room_state(room, host.player_id)
+    assert len(proj["ledger"]) == 2
+    assert any(entry["player_id"] == p2.player_id and entry["left"] is True for entry in proj["ledger"])
+
+
+@pytest.mark.asyncio
+async def test_roulette_flop_wild_ace_counts_toward_chosen_suit():
+    """Wild Ace on a Roulette Flop must act as any suit chosen by surviving players."""
+    from engine.registry import get_game_mode
+
+    mgr, orch, _ = make_harness()
+    room, host = mgr.create_room("Host", initial_stack=1000)
+    room.game_mode = "roulette_flop"
+    room.settings = room.settings.copy_with({"wild_ace_enabled": True, "auto_announce": False})
+    _, p2, _ = mgr.knock_to_join(room.room_id, "Alice")
+    mgr.approve_player(room.room_id, host.player_id, p2.player_id, 1000)
+
+    ok, err = await orch.start_hand(room)
+    assert ok, err
+    active = room.hand_state.betting.active_player_id
+    other = p2.player_id if active == host.player_id else host.player_id
+    await orch.handle_player_action(room, active, "call")
+    await orch.handle_player_action(room, other, "check")
+    assert room.hand_state.phase == "roulette_suit"
+
+    # Set flop to include Wild Ace (Aw) + two unrelated cards
+    room.hand_state.community_cards[:3] = [Card(14, "w"), Card(2, "c"), Card(9, "d")]
+    room.hand_state.roulette_suits = {host.player_id: "h", p2.player_id: "s"}
+
+    await orch._resolve_roulette_flop(room, get_game_mode("roulette_flop"))
+
+    results = room.hand_state.roulette_results
+    assert results[host.player_id]["matches"] == 1
+    assert results[host.player_id]["outcome"] == "safe"
+    assert results[p2.player_id]["matches"] == 1
+    assert results[p2.player_id]["outcome"] == "safe"
+    assert host.status == PlayerStatus.SEATED
+    assert p2.status == PlayerStatus.SEATED
+
 
 
 

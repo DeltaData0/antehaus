@@ -47,6 +47,18 @@ class RoomSettings:
     max_players: int = 8
     rabbit_hunting_enabled: bool = True
     rabbit_vote_threshold: float = 0.5
+    bounty_72o_enabled: bool = False
+    bounty_72o_bb: int = 2
+    duplicate_card_enabled: bool = False
+    wild_ace_enabled: bool = False
+
+    def special_settings_signature(self) -> tuple[bool, int, bool, bool]:
+        return (
+            bool(self.bounty_72o_enabled),
+            int(self.bounty_72o_bb) if self.bounty_72o_enabled else 0,
+            bool(self.duplicate_card_enabled),
+            bool(self.wild_ace_enabled),
+        )
 
     def to_dict(self) -> dict:
         return {
@@ -66,6 +78,10 @@ class RoomSettings:
             "max_players": self.max_players,
             "rabbit_hunting_enabled": self.rabbit_hunting_enabled,
             "rabbit_vote_threshold": self.rabbit_vote_threshold,
+            "bounty_72o_enabled": self.bounty_72o_enabled,
+            "bounty_72o_bb": self.bounty_72o_bb,
+            "duplicate_card_enabled": self.duplicate_card_enabled,
+            "wild_ace_enabled": self.wild_ace_enabled,
         }
 
     def copy_with(self, updates: dict[str, Any]) -> "RoomSettings":
@@ -100,6 +116,10 @@ class RoomSettings:
                     data[key] = bool(value)
                 elif key == "rabbit_vote_threshold":
                     data[key] = min(1.0, max(0.1, float(value)))
+                elif key in ("bounty_72o_enabled", "duplicate_card_enabled", "wild_ace_enabled"):
+                    data[key] = bool(value)
+                elif key == "bounty_72o_bb":
+                    data[key] = min(100, max(1, int(value)))
         if data["big_blind"] < data["small_blind"]:
             data["big_blind"] = data["small_blind"] * 2
         return RoomSettings(**data)
@@ -193,6 +213,7 @@ class Room:
     game_mode: str = "holdem"
     next_game_mode: Optional[str] = None
     last_announced_mode: Optional[str] = None
+    last_announced_special_sig: Optional[tuple[bool, int, bool, bool]] = None
     last_bb_seat: Optional[int] = None
     last_winner_ids: list[str] = field(default_factory=list)
     pending_mode_selection: Optional[dict[str, Any]] = None
@@ -203,6 +224,7 @@ class Room:
     hand_state: Optional[Any] = None
     timer_controller: HandTimerController = field(default_factory=HandTimerController)
     dealer_log: list[str] = field(default_factory=list)
+    departed_ledger: list[dict[str, Any]] = field(default_factory=list)
     seq: int = 0
 
     def is_mid_hand(self) -> bool:
