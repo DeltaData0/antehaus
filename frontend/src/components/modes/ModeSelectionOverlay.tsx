@@ -44,10 +44,10 @@ export function ModeSelectionOverlay() {
         <motion.div
           initial={{ opacity: 0, scale: 0.96 }}
           animate={{ opacity: 1, scale: 1 }}
-          className="w-full max-w-xl bg-surface-container-low border border-primary/40 rounded-2xl p-5 shadow-[0_24px_60px_rgba(0,0,0,0.9)]"
+          className="w-full max-w-xl bg-surface-container-low border border-primary/40 rounded-2xl p-5 shadow-[0_24px_60px_rgba(0,0,0,0.9)] max-h-[85vh] flex flex-col"
         >
-          <div className="flex items-center justify-between mb-3">
-            <div>
+          <div className="flex items-center justify-between gap-3 mb-3 flex-shrink-0">
+            <div className="min-w-0">
               <span className="font-label-fine text-[10px] uppercase tracking-widest text-primary font-bold">
                 Weighted Mode Poll
               </span>
@@ -58,16 +58,21 @@ export function ModeSelectionOverlay() {
                 More votes increase selection probability.
               </p>
             </div>
-            <span className="font-stack-counter text-xs font-bold px-3 py-1 rounded-full bg-surface-container text-primary">
+            <span className="font-stack-counter text-xs font-bold px-3 py-1 rounded-full bg-surface-container text-primary flex-shrink-0">
               {isPaused ? 'PAUSED' : `${secondsLeft}s`}
             </span>
           </div>
 
-          <div className="space-y-2 mt-4">
+          <div className="space-y-2 mt-2 overflow-y-auto pr-1">
             {options.map((m) => {
-              const count = Object.values(votes).filter((v) => v === m.name).length;
+              const voterEntries = Object.entries(votes).filter(([, modeName]) => modeName === m.name);
+              const count = voterEntries.length;
               const pct = totalVotes > 0 ? Math.round((count / totalVotes) * 100) : 0;
               const votedThis = myVote === m.name;
+              const voterInitials = voterEntries.map(([pid]) => {
+                const name = room.players.find((pl) => pl.player_id === pid)?.display_name?.trim() || '?';
+                return { pid, name, initial: name.charAt(0).toUpperCase() };
+              });
               return (
                 <button
                   key={m.name}
@@ -81,28 +86,45 @@ export function ModeSelectionOverlay() {
                   } disabled:opacity-70`}
                 >
                   <div
-                    className="absolute inset-y-0 left-0 bg-primary/10 transition-all duration-300"
+                    className="absolute inset-y-0 left-0 bg-[#f2ca50]/10 transition-all duration-300"
                     style={{ width: `${pct}%` }}
                   />
                   <div className="relative flex items-center justify-between gap-2">
-                    <div>
+                    <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2">
-                        <span className={`font-label-action text-sm font-bold ${votedThis ? 'text-primary' : 'text-on-surface'}`}>
+                        <span className={`font-label-action text-sm font-bold truncate ${votedThis ? 'text-primary' : 'text-on-surface'}`}>
                           {m.label}
                         </span>
-                        <span className="font-label-fine text-[9px] uppercase px-1.5 py-0.5 rounded bg-surface-container-lowest text-outline">
+                        <span className="font-label-fine text-[9px] uppercase px-1.5 py-0.5 rounded bg-surface-container-lowest text-outline flex-shrink-0">
                           {m.tag || m.category}
                         </span>
                       </div>
-                      <p className="text-[11px] text-on-surface-variant mt-0.5">{m.description}</p>
+                      <p className="text-[11px] text-on-surface-variant mt-0.5 truncate" title={m.description}>
+                        {m.description}
+                      </p>
                     </div>
-                    <div className="text-right flex-shrink-0">
-                      <span className="font-stack-counter text-sm font-bold text-primary block">
-                        {count} {count === 1 ? 'vote' : 'votes'}
-                      </span>
-                      <span className="font-label-fine text-[10px] text-outline">
-                        {totalVotes > 0 ? `${count}/${totalVotes} odds` : 'Tap to vote'}
-                      </span>
+                    <div className="flex items-center gap-2 flex-shrink-0">
+                      {voterInitials.length > 0 && (
+                        <div className="flex items-center -space-x-1">
+                          {voterInitials.map((v) => (
+                            <span
+                              key={v.pid}
+                              title={v.name}
+                              className="w-5 h-5 rounded-full bg-surface-container-lowest border border-[#f2ca50]/60 text-[10px] font-bold text-primary flex items-center justify-center shadow-sm"
+                            >
+                              {v.initial}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                      <div className="text-right">
+                        <span className="font-stack-counter text-sm font-bold text-primary block">
+                          {count} {count === 1 ? 'vote' : 'votes'}
+                        </span>
+                        <span className="font-label-fine text-[10px] text-outline">
+                          {totalVotes > 0 ? `${count}/${totalVotes} odds` : 'Tap to vote'}
+                        </span>
+                      </div>
                     </div>
                   </div>
                 </button>

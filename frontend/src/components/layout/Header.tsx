@@ -289,7 +289,7 @@ export function Header() {
                   : 'bg-secondary-container hover:bg-secondary text-secondary-fixed hover:text-on-secondary border-secondary/40'
               }`}
             >
-              {/* 3s left-to-right animated fill on hold */}
+              {/* 3s left-to-right animated fill & progress bar on hold */}
               <motion.span
                 aria-hidden="true"
                 initial={false}
@@ -302,8 +302,22 @@ export function Header() {
                 style={{ transformOrigin: 'left center' }}
                 className={`absolute inset-0 pointer-events-none ${
                   isAutoDeal
-                    ? 'bg-gradient-to-r from-error/45 via-error/65 to-error/85'
-                    : 'bg-gradient-to-r from-primary/55 via-primary/80 to-primary'
+                    ? 'bg-gradient-to-r from-red-500/40 via-red-500/65 to-red-500/85'
+                    : 'bg-gradient-to-r from-[#f2ca50]/45 via-[#f2ca50]/75 to-[#f2ca50]'
+                }`}
+              />
+              <motion.span
+                aria-hidden="true"
+                initial={false}
+                animate={{ scaleX: holdingAuto ? 1 : 0 }}
+                transition={
+                  holdingAuto
+                    ? { duration: 3, ease: 'linear' }
+                    : { duration: 0.14, ease: 'easeOut' }
+                }
+                style={{ transformOrigin: 'left center' }}
+                className={`absolute bottom-0 left-0 right-0 h-[3px] pointer-events-none ${
+                  isAutoDeal ? 'bg-red-400' : 'bg-[#ffe088]'
                 }`}
               />
 
