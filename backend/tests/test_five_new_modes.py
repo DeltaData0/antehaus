@@ -186,9 +186,10 @@ async def test_mega_draft_full_auction_privacy_and_direct_flop():
     order = room.hand_state.mega_state["draft_order"]
     assert order == [host.player_id, p2.player_id, p3.player_id]
 
-    # Active drafter sees 12 face-up cards; non-active drafter sees hidden slots!
+    # Active drafter sees ceil(1.5 * 3) = 5 face-up cards; non-active drafter sees 5 hidden slots!
     proj_host = orch.project_room_state(room, host.player_id)
     proj_p2 = orch.project_room_state(room, p2.player_id)
+    assert len(proj_host["hand"]["mega_info"]["draft_pool"]) == 5
     assert all(s["card"] is not None for s in proj_host["hand"]["mega_info"]["draft_pool"])
     assert all(s["card"] is None for s in proj_p2["hand"]["mega_info"]["draft_pool"])
 
@@ -207,3 +208,37 @@ async def test_mega_draft_full_auction_privacy_and_direct_flop():
     assert room.hand_state.phase == "flop"
     assert len(room.hand_state.community_cards) == 3
     assert len(host.hole_cards) == 2 and len(p2.hole_cards) == 2 and len(p3.hole_cards) == 2
+
+
+@pytest.mark.asyncio
+async def test_mega_draft_heads_up_all_in_bid_stays_in_pot_without_refund():
+    """In 1v1 Mega Draft, an all-in auction bid stays in the pot and is never refunded as uncalled excess."""
+    mgr, orch, _ = make_harness()
+    room, host = mgr.create_room("Host", initial_stack=1000)
+    room.game_mode = "mega_draft"
+    _, p2, _ = mgr.knock_to_join(room.room_id, "Alice")
+    mgr.approve_player(room.room_id, host.player_id, p2.player_id, 1000)
+
+    ok, err = await orch.start_hand(room)
+    assert ok, err
+
+    # Host goes all-in on sealed bid, p2 bids minimum 20
+    host_rem = host.stack
+    await orch.handle_mega_bid(room, host.player_id, host_rem)
+    await orch.handle_mega_bid(room, p2.player_id, 20)
+
+    assert host.stack == 0
+    assert host.status == PlayerStatus.ALL_IN
+    expected_bonus = host_rem + 20
+    assert room.hand_state.bonus_pot == expected_bonus
+
+    # Draft both rounds (ceil(1.5 * 2) = 3 cards opened per round)
+    for _ in range(2):
+        for slot_idx in range(2):
+            picker = room.hand_state.mega_state["active_drafter_id"]
+            await orch.handle_mega_pick(room, picker, slot_idx)
+
+    # All-in runout finishes the hand automatically; total chips conserved and pot included full auction
+    assert room.status == RoomStatus.BETWEEN_HANDS
+    assert host.stack + p2.stack == 2000
+    assert room.hand_state.showdown_result["pot_results"][0]["amount"] >= expected_bonus

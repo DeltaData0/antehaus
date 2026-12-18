@@ -45,6 +45,7 @@ class HandState:
     rabbit_revealed_cards: list[Card] = field(default_factory=list)
     rabbit_revealed_boards: list[list[Card]] = field(default_factory=list)
     dead_contributions: dict[str, int] = field(default_factory=dict)
+    bonus_pot: int = 0
     reveal_stage_index: int = 0
     blackjack_queue: list[str] = field(default_factory=list)
     blackjack_active_id: Optional[str] = None
@@ -226,8 +227,8 @@ class GameOrchestrator:
         if hand is not None:
             participants = [room.players[pid] for pid in hand.participant_ids if pid in room.players]
             contribs, folded = self._hand_contribs_and_folded(participants, hand)
-            pots = calculate_pots(contribs, folded)
-            pot_total = sum(contribs.values())
+            pots = calculate_pots(contribs, folded, bonus_pot=hand.bonus_pot)
+            pot_total = sum(contribs.values()) + hand.bonus_pot
 
             turn_info = None
             active_pid = hand.betting.active_player_id if hand.betting else hand.blackjack_active_id
@@ -453,7 +454,7 @@ class GameOrchestrator:
         participants = self._hand_participants(room)
         return sum(p.total_hand_bet for p in participants) + sum(
             room.hand_state.dead_contributions.values()
-        )
+        ) + room.hand_state.bonus_pot
 
     def _eligible_players_for_hand(self, room: Room) -> list[Player]:
         return [
@@ -1297,7 +1298,11 @@ class GameOrchestrator:
         hand.phase = "showdown"
 
         participants = self._hand_participants(room)
-        total_pot = sum(p.total_hand_bet for p in participants) + sum(hand.dead_contributions.values())
+        total_pot = (
+            sum(p.total_hand_bet for p in participants)
+            + sum(hand.dead_contributions.values())
+            + hand.bonus_pot
+        )
         payouts = _split_even_with_odd_chips(
             total_pot, winners, room.dealer_seat, room.settings.max_players
         )
@@ -2003,14 +2008,25 @@ class GameOrchestrator:
                 room.settings.max_players,
             )
         else:
-            result = mode.evaluate_showdown(
-                participants,
-                hand.community_cards,
-                contribs,
-                folded,
-                room.dealer_seat,
-                room.settings.max_players,
-            )
+            if hand.bonus_pot > 0:
+                result = mode.evaluate_showdown(
+                    participants,
+                    hand.community_cards,
+                    contribs,
+                    folded,
+                    room.dealer_seat,
+                    room.settings.max_players,
+                    bonus_pot=hand.bonus_pot,
+                )
+            else:
+                result = mode.evaluate_showdown(
+                    participants,
+                    hand.community_cards,
+                    contribs,
+                    folded,
+                    room.dealer_seat,
+                    room.settings.max_players,
+                )
         hand.showdown_result = result
         stages = result.get("reveal_stages") or []
 
@@ -2206,7 +2222,11 @@ class GameOrchestrator:
         hand.phase = "showdown"
 
         participants = self._hand_participants(room)
-        total_pot = sum(p.total_hand_bet for p in participants) + sum(hand.dead_contributions.values())
+        total_pot = (
+            sum(p.total_hand_bet for p in participants)
+            + sum(hand.dead_contributions.values())
+            + hand.bonus_pot
+        )
         winner.stack += total_pot
         room.last_winner_ids = [winner.player_id]
         room.add_log(f"{winner.display_name} won ${total_pot:,} uncontested.")
@@ -2942,9 +2962,8 @@ class GameOrchestrator:
                 if p.stack == 0 and p.status == PlayerStatus.SEATED:
                     p.status = PlayerStatus.ALL_IN
         for pid, pot_add in res["pot_adds"].items():
-            p = room.players.get(pid)
-            if p and pot_add > 0:
-                p.total_hand_bet += pot_add
+            if pot_add > 0:
+                hand.bonus_pot += pot_add
 
         ms["subphase"] = "leaderboard"
         ms["tied_ids"] = []
@@ -2991,7 +3010,8 @@ class GameOrchestrator:
         if not hand or not hand.mega_state:
             return
         ms = hand.mega_state
-        pool = hand.deck.draw(12)
+        pool_size = (len(ms["draft_order"]) * 3 + 1) // 2
+        pool = hand.deck.draw(pool_size)
         ms["subphase"] = "draft"
         ms["draft_round"] = round_num
         ms["draft_pool"] = list(pool)
@@ -2999,7 +3019,7 @@ class GameOrchestrator:
         first_picker = ms["draft_order"][0]
         ms["active_drafter_id"] = first_picker
         hand.phase = "mega_draft"
-        room.add_log(f"Mega Draft Round {round_num}/2 started (12 cards opened).")
+        room.add_log(f"Mega Draft Round {round_num}/2 started ({pool_size} cards opened).")
 
         duration_ms = 8000
         room.timer_controller.start_timer(

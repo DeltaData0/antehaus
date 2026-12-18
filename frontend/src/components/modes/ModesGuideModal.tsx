@@ -548,7 +548,7 @@ const MODE_RULES: Record<GameModeName, ModeRuleSpec> = {
     holeRequirement: {
       mandatory: false,
       badge: 'Flexible • 0, 1, or 2 Drafted Hole',
-      detail: 'You draft your 2 hole cards one by one across two 12-card private draft rounds; at Showdown use 0, 1, or 2 drafted hole cards.',
+      detail: 'You draft your 2 hole cards one by one across two private draft rounds (1.5x players rounded up); at Showdown use 0, 1, or 2 drafted hole cards.',
     },
     potSplits: [
       {
@@ -560,7 +560,7 @@ const MODE_RULES: Record<GameModeName, ModeRuleSpec> = {
       },
     ],
     deal: 'Pre-hand Sealed Auction (min 1 BB): 1st & 2nd (and any tied 2nd-place players) pay their bids, which split evenly among 3rd–Nth players (who also keep their own bids back). Ties for 1st trigger blind re-bids adding onto prior bids. In 2P or if everyone else ties for 2nd, all bids go into the pot.',
-    flow: 'Sealed Auction + Leaderboard -> Draft Round 1 (12 cards face-down, visible only during your 8s turn) -> Reshuffle leftover -> Draft Round 2 -> Flop opens immediately (no Preflop bet) -> Flop -> Turn -> River.',
+    flow: 'Sealed Auction + Leaderboard -> Draft Round 1 (1.5x players rounded up, e.g. 3P=5, 4P=6, 5P=8 cards face-down, visible only during your 8s turn) -> Reshuffle leftover -> Draft Round 2 -> Flop opens immediately (no Preflop bet) -> Flop -> Turn -> River.',
     showdown: 'Best 5-card Hold’em hand from your 2 drafted hole cards + 5 community cards wins 100% of the pot.',
   },
 };

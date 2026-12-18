@@ -58,8 +58,9 @@ class TexasHoldemMode(GameMode):
         folded_ids: set[str],
         dealer_seat: int,
         max_seats: int = 8,
+        bonus_pot: int = 0,
     ) -> dict[str, Any]:
-        pots = calculate_pots(contributions, folded_ids)
+        pots = calculate_pots(contributions, folded_ids, bonus_pot=bonus_pot)
         by_id = {p.player_id: p for p in players}
         seat_map = {p.player_id: (p.seat_index or 0) for p in players}
 

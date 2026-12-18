@@ -126,10 +126,10 @@ class MegaDraftMode(TexasHoldemMode):
     hole_card_count = 2
     max_players_limit = 8
     category = "special"
-    tag = "Auction + 12-Card Draft"
+    tag = "Auction + 1.5x Draft"
     description = (
         "Sealed-bid auction (min 1 BB) sets draft order; 1st & 2nd's bids split among others "
-        "(or pot in 2P / all-tied 2nd). Draft 2 cards over two 12-card private rounds, then Flop->Turn->River Hold'em."
+        "(or pot in 2P / all-tied 2nd). Draft 2 cards over two private rounds (1.5x players rounded up), then Flop->Turn->River Hold'em."
     )
 
     def deal_hole_cards(self, players: list[Player], deck: Deck) -> dict[str, list[Card]]:

@@ -13,13 +13,21 @@ class SidePot:
         }
 
 
-def calculate_pots(contributions: dict[str, int], folded_ids: set[str]) -> list[SidePot]:
+def calculate_pots(
+    contributions: dict[str, int],
+    folded_ids: set[str],
+    bonus_pot: int = 0,
+) -> list[SidePot]:
     """Build main pot and all-in side pots from total hand contributions.
 
     Consecutive pot layers with identical eligible non-folded players are merged.
+    Optional `bonus_pot` (e.g. non-refundable Mega Draft auction pot) is added to the main pot.
     """
     positive_levels = sorted({amt for amt in contributions.values() if amt > 0})
     if not positive_levels:
+        if bonus_pot > 0:
+            eligible_all = [pid for pid in contributions.keys() if pid not in folded_ids]
+            return [SidePot(amount=bonus_pot, eligible_player_ids=eligible_all)]
         return []
 
     raw_pots: list[SidePot] = []
@@ -44,6 +52,13 @@ def calculate_pots(contributions: dict[str, int], folded_ids: set[str]) -> list[
             merged[-1].amount += pot.amount
         else:
             merged.append(pot)
+
+    if bonus_pot > 0:
+        if merged:
+            merged[0].amount += bonus_pot
+        else:
+            eligible_all = [pid for pid in contributions.keys() if pid not in folded_ids]
+            merged.append(SidePot(amount=bonus_pot, eligible_player_ids=eligible_all))
 
     return merged
 
