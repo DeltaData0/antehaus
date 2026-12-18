@@ -559,8 +559,8 @@ const MODE_RULES: Record<GameModeName, ModeRuleSpec> = {
         tone: 'gold',
       },
     ],
-    deal: 'Pre-hand Sealed Auction (>= 1 BB; 1st & 2nd split among others who keep their own bids, or pot in 2P/all-tied-2nd; 1st-place ties add blind re-bids) -> 2 private 12-card Draft rounds -> 5 board cards.',
-    flow: 'Sealed Auction + Leaderboard -> Draft Round 1 (12 cards face-down, visible only on your turn) -> Reshuffle leftover -> Draft Round 2 -> Flop opens immediately (no Preflop bet) -> Flop -> Turn -> River.',
+    deal: 'Pre-hand Sealed Auction (min 1 BB): 1st & 2nd (and any tied 2nd-place players) pay their bids, which split evenly among 3rd–Nth players (who also keep their own bids back). Ties for 1st trigger blind re-bids adding onto prior bids. In 2P or if everyone else ties for 2nd, all bids go into the pot.',
+    flow: 'Sealed Auction + Leaderboard -> Draft Round 1 (12 cards face-down, visible only during your 8s turn) -> Reshuffle leftover -> Draft Round 2 -> Flop opens immediately (no Preflop bet) -> Flop -> Turn -> River.',
     showdown: 'Best 5-card Hold’em hand from your 2 drafted hole cards + 5 community cards wins 100% of the pot.',
   },
 };

@@ -268,6 +268,22 @@ export function LobbyFlow() {
   const [sb, setSb] = useState(10);
   const [bb, setBb] = useState(20);
   const [startingStack, setStartingStack] = useState(2000);
+  const [modeCount, setModeCount] = useState<number>(24);
+
+  useEffect(() => {
+    let active = true;
+    fetch('/health')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (active && data && Array.isArray(data.modes) && data.modes.length > 0) {
+          setModeCount(data.modes.length);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const shouldSkipIntro =
     typeof window !== 'undefined' &&
@@ -712,7 +728,7 @@ export function LobbyFlow() {
         {/* Subtle Salon Footer */}
         <footer className="w-full flex items-center justify-between gap-3 text-outline z-10 flex-shrink-0">
           <span className="font-label-fine text-[9px] sm:text-[10px] uppercase tracking-wider">
-            PRIVATE SALON • 18 MODES
+            PRIVATE SALON • {modeCount} MODES
           </span>
           {introStage !== 'done' && (
             <motion.span
