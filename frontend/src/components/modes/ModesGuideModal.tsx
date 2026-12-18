@@ -468,6 +468,101 @@ const MODE_RULES: Record<GameModeName, ModeRuleSpec> = {
     flow: 'Standard Preflop -> Flop -> Turn -> River Hold’em betting.',
     showdown: 'Best 5-card hand wins 100% of the pot. Any pot winner (showdown or fold-out) holding the Kill Rank collects +1 BB from every dealt player.',
   },
+  elevator: {
+    holeRequirement: {
+      mandatory: false,
+      badge: 'Flexible • 0, 1, or 2 Hole',
+      detail: 'No mandatory hole count — make your best 5-card hand from your 2 hole cards and the finished 5-card Elevator board.',
+    },
+    potSplits: [
+      {
+        label: 'Elevator Hold’em',
+        shareLabel: '100%',
+        weight: 1,
+        cardsLabel: '2 Hole (0–2 usable)',
+        tone: 'gold',
+      },
+    ],
+    deal: '2 private hole cards + 5 community board slots (with lowest-card elevator replacements on Flop, Turn, and River).',
+    flow: 'Preflop Bet -> Flop (3 dealt, lowest replaced; new card stays even if lower) -> Bet -> Turn (+1, lowest on board replaced) -> Bet -> River (+1, lowest on board replaced) -> Bet. Aces high; suit tie-break: ♣ < ♦ < ♥ < ♠.',
+    showdown: 'Best 5-card poker hand from your 2 hole cards and finished 5-card board wins 100% of the pot.',
+  },
+  haunted_holdem: {
+    holeRequirement: {
+      mandatory: false,
+      badge: 'Flexible • 0, 1, or 2 Hole',
+      detail: 'No mandatory hole count — use 0, 1, or 2 of your hole cards combined with the main board AND every face-up Haunted folded card.',
+    },
+    potSplits: [
+      {
+        label: 'Haunted Hold’em',
+        shareLabel: '100%',
+        weight: 1,
+        cardsLabel: '2 Hole + Haunted Pool',
+        tone: 'gold',
+      },
+    ],
+    deal: '2 private hole cards + 5 community cards + 2 face-up Haunted cards added every time any opponent folds.',
+    flow: 'Standard Preflop -> Flop -> Turn -> River betting. Whenever a player folds (even preflop), their 2 cards join the middle face-up immediately.',
+    showdown: 'Best 5-card poker hand from your 2 hole cards + 5 board cards + all Haunted folded cards wins 100% of the pot.',
+  },
+  good_bad_ugly: {
+    holeRequirement: {
+      mandatory: false,
+      badge: 'Flexible • 0, 1, or 2 Live Hole',
+      detail: 'No mandatory hole count, but dead cards matching The Bad cannot be played and holding The Ugly eliminates you on the River (unless everyone holds it).',
+    },
+    potSplits: [
+      {
+        label: 'Good, Bad, Ugly',
+        shareLabel: '100%',
+        weight: 1,
+        cardsLabel: '2 Hole (Live Cards)',
+        tone: 'gold',
+      },
+    ],
+    deal: '3 hidden fate cards (Good, Bad, Ugly) placed face-down in the middle + 2 private hole cards + 5 board cards.',
+    flow: 'Preflop Bet -> Flop + Good flips (rank is WILD everywhere) -> Bet -> Turn + Bad flips (rank is DEAD everywhere) -> Bet -> River + Ugly flips (holders knocked out at once unless all would fold) -> River Bet.',
+    showdown: 'Best 5-card hand from surviving live cards (with Good wild & Bad dead) wins 100% of the pot.',
+  },
+  deuce_wild_draw: {
+    holeRequirement: {
+      mandatory: true,
+      badge: 'Mandatory • All 5 In-Hand (2s Wild)',
+      detail: '0 community cards — all 5 cards in your hand form your poker hand, and every 2 (Deuce) acts as any wild card.',
+    },
+    potSplits: [
+      {
+        label: 'Deuce Wild Draw',
+        shareLabel: '100%',
+        weight: 1,
+        cardsLabel: 'All 5 Hole (2s Wild)',
+        tone: 'gold',
+      },
+    ],
+    deal: 'Each player receives 5 private hole cards with no community board (Max 5 players).',
+    flow: 'Pre-Draw Bet -> Discard & Draw 0–5 replacement cards -> Post-Draw Final Bet.',
+    showdown: 'Best 5-card hand wins 100% of the pot; every 2 substitutes for any card (Five of a Kind is the top rank).',
+  },
+  mega_draft: {
+    holeRequirement: {
+      mandatory: false,
+      badge: 'Flexible • 0, 1, or 2 Drafted Hole',
+      detail: 'You draft your 2 hole cards one by one across two 12-card private draft rounds; at Showdown use 0, 1, or 2 drafted hole cards.',
+    },
+    potSplits: [
+      {
+        label: 'Mega Draft Hold’em',
+        shareLabel: '100%',
+        weight: 1,
+        cardsLabel: '2 Drafted (0–2 usable)',
+        tone: 'gold',
+      },
+    ],
+    deal: 'Pre-hand Sealed Auction (>= 1 BB; 1st & 2nd split among others who keep their own bids, or pot in 2P/all-tied-2nd; 1st-place ties add blind re-bids) -> 2 private 12-card Draft rounds -> 5 board cards.',
+    flow: 'Sealed Auction + Leaderboard -> Draft Round 1 (12 cards face-down, visible only on your turn) -> Reshuffle leftover -> Draft Round 2 -> Flop opens immediately (no Preflop bet) -> Flop -> Turn -> River.',
+    showdown: 'Best 5-card Hold’em hand from your 2 drafted hole cards + 5 community cards wins 100% of the pot.',
+  },
 };
 
 const TONE_CLASSES: Record<

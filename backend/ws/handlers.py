@@ -155,6 +155,22 @@ class MessageRouter:
                 await self._send_error(websocket, "KILL_CARD_ERROR", err)
             return
 
+        if msg_type == "player:mega_bid":
+            ok, err = await self.orchestrator.handle_mega_bid(
+                room, player_id, payload.get("amount")
+            )
+            if not ok:
+                await self._send_error(websocket, "MEGA_BID_ERROR", err)
+            return
+
+        if msg_type == "player:mega_pick":
+            ok, err = await self.orchestrator.handle_mega_pick(
+                room, player_id, payload.get("slot_index")
+            )
+            if not ok:
+                await self._send_error(websocket, "MEGA_PICK_ERROR", err)
+            return
+
         if msg_type == "player:sit_out":
             player = room.players.get(player_id)
             if not player or player.seat_index is None:

@@ -1,13 +1,18 @@
 from engine.base import GameMode
 from engine.blackjack_mayhem import BlackjackMayhemMode
+from engine.deuce_wild_draw import DeuceWildDrawMode
 from engine.double_pot import DoublePotMode
+from engine.elevator import ElevatorMode
 from engine.five55 import Five55Mode
 from engine.five_card_draw import FiveCardDrawMode
+from engine.good_bad_ugly import GoodBadUglyMode
+from engine.haunted_holdem import HauntedHoldemMode
 from engine.hilo_holdem import HiLoHoldemMode
 from engine.hilo_omaha import HiLoOmahaMode
 from engine.holdem import TexasHoldemMode
 from engine.joker_holdem import JokerHoldemMode
 from engine.kill_card import KillCardMode
+from engine.mega_draft import MegaDraftMode
 from engine.nine99 import Nine99Mode
 from engine.omaha import OmahaMode
 from engine.pineapple import CrazyPineappleMode
@@ -31,6 +36,8 @@ MODE_CATEGORIES: list[dict[str, str]] = [
 
 _REGISTRY: dict[str, type[GameMode]] = {
     TexasHoldemMode.name: TexasHoldemMode,
+    ElevatorMode.name: ElevatorMode,
+    HauntedHoldemMode.name: HauntedHoldemMode,
     TicTacToeMode.name: TicTacToeMode,
     DoublePotMode.name: DoublePotMode,
     ThreeTwoOneMode.name: ThreeTwoOneMode,
@@ -46,9 +53,12 @@ _REGISTRY: dict[str, type[GameMode]] = {
     Seven77Mode.name: Seven77Mode,
     Nine99Mode.name: Nine99Mode,
     FiveCardDrawMode.name: FiveCardDrawMode,
+    DeuceWildDrawMode.name: DeuceWildDrawMode,
     BlackjackMayhemMode.name: BlackjackMayhemMode,
     RouletteFlopMode.name: RouletteFlopMode,
     KillCardMode.name: KillCardMode,
+    GoodBadUglyMode.name: GoodBadUglyMode,
+    MegaDraftMode.name: MegaDraftMode,
 }
 
 

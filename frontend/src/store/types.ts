@@ -28,6 +28,8 @@ export type RoomStatus =
 
 export type GameModeName =
   | 'holdem'
+  | 'elevator'
+  | 'haunted_holdem'
   | 'tictactoe'
   | 'pineapple'
   | 'double_pot'
@@ -42,10 +44,13 @@ export type GameModeName =
   | 'seven77'
   | 'nine99'
   | 'five_card_draw'
+  | 'deuce_wild_draw'
   | 'joker_holdem'
   | 'blackjack_mayhem'
   | 'roulette_flop'
-  | 'kill_card';
+  | 'kill_card'
+  | 'good_bad_ugly'
+  | 'mega_draft';
 
 export type FeltTheme = 'emerald' | 'obsidian' | 'burgundy';
 
@@ -91,6 +96,10 @@ export type TimerKind =
   | 'kill_card_select'
   | 'roulette_suit'
   | 'roulette_reveal'
+  | 'elevator_swap'
+  | 'mega_auction'
+  | 'mega_leaderboard'
+  | 'mega_draft'
   | 'auto_deal';
 
 export interface RoomSettings {
@@ -264,6 +273,71 @@ export interface BettingInfo {
   my_to_call: number;
 }
 
+export interface ElevatorHistoryEntry {
+  street: string;
+  dropped: Card;
+  replacement: Card;
+}
+
+export interface ElevatorInfo {
+  pending: boolean;
+  street: string | null;
+  dropped_idx: number | null;
+  dropped_card: Card | null;
+  history: ElevatorHistoryEntry[];
+}
+
+export interface HauntedCardEntry {
+  card: Card;
+  owner_name: string;
+}
+
+export interface GbuCardSlot {
+  role: 'good' | 'bad' | 'ugly';
+  card: Card | null;
+}
+
+export interface GbuInfo {
+  revealed: number;
+  cards: GbuCardSlot[];
+  bad_overrides_good?: boolean;
+  ugly_eliminated_names?: string[];
+}
+
+export interface MegaLeaderboardRow {
+  rank: number;
+  player_id: string;
+  display_name: string;
+  bid: number;
+  role: string;
+  delta: number;
+  in_tiebreak?: boolean;
+}
+
+export interface MegaDraftPoolSlot {
+  slot: number;
+  card: Card | null;
+  taken: boolean;
+}
+
+export interface MegaInfo {
+  subphase: 'auction' | 'tiebreak' | 'leaderboard' | 'draft';
+  my_bid_submitted: boolean;
+  my_cumulative_bid: number;
+  can_bid: boolean;
+  min_bid: number;
+  max_bid: number;
+  submitted_player_ids: string[];
+  active_bidder_ids: string[];
+  tied_player_ids: string[];
+  leaderboard: MegaLeaderboardRow[];
+  pot_fallback: boolean;
+  draft_round: number;
+  draft_order: string[];
+  active_drafter_id: string | null;
+  draft_pool: MegaDraftPoolSlot[];
+}
+
 export interface HandProjection {
   hand_number: number;
   mode: GameModeName;
@@ -277,6 +351,10 @@ export interface HandProjection {
   betting_info?: BettingInfo | null;
   blackjack_info?: BlackjackInfo | null;
   kill_rank?: number | null;
+  elevator_info?: ElevatorInfo | null;
+  haunted_cards?: HauntedCardEntry[];
+  gbu_info?: GbuInfo | null;
+  mega_info?: MegaInfo | null;
   roulette_info?: RouletteInfo | null;
   hero_hint: string | null;
   showdown_result: ShowdownPayload | null;

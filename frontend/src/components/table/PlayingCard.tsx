@@ -86,7 +86,7 @@ export function preloadDeckAssets(): void {
       srcs.push(`/cards/${rank}${suit}.png`);
     }
   }
-  srcs.push('/cards/JOKER.png', '/cards/BACK.png');
+  srcs.push('/cards/JOKER.png', '/cards/BACK.png', '/cards/WILD_ACE.png');
 
   let cursor = 0;
   const worker = async () => {

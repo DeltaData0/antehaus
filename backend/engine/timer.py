@@ -17,6 +17,10 @@ class TimerKind(str, Enum):
     KILL_CARD_SELECT = "kill_card_select"
     ROULETTE_SUIT = "roulette_suit"
     ROULETTE_REVEAL = "roulette_reveal"
+    ELEVATOR_SWAP = "elevator_swap"
+    MEGA_AUCTION = "mega_auction"
+    MEGA_LEADERBOARD = "mega_leaderboard"
+    MEGA_DRAFT = "mega_draft"
     AUTO_DEAL = "auto_deal"
 
 

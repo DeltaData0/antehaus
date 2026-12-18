@@ -15,6 +15,9 @@ from engine.betting import (
     validate_and_apply_action,
 )
 from engine.deck import Card, Deck
+from engine.elevator import find_lowest_board_index
+from engine.good_bad_ugly import GoodBadUglyMode
+from engine.mega_draft import resolve_mega_auction
 from engine.pot import calculate_pots
 from engine.registry import eligible_modes_for, get_game_mode, list_categories, list_game_modes
 from engine.timer import TimerKind
@@ -51,6 +54,14 @@ class HandState:
     roulette_pending_flop: list[Card] = field(default_factory=list)
     roulette_revealed_count: int = 0
     roulette_results: Optional[dict[str, dict[str, Any]]] = None
+    elevator_pending: Optional[dict[str, Any]] = None
+    elevator_history: list[dict[str, Any]] = field(default_factory=list)
+    haunted_cards: list[Card] = field(default_factory=list)
+    haunted_entries: list[dict[str, Any]] = field(default_factory=list)
+    gbu_cards: list[Card] = field(default_factory=list)
+    gbu_revealed: int = 0
+    ugly_eliminated_names: list[str] = field(default_factory=list)
+    mega_state: Optional[dict[str, Any]] = None
 
 _sys_rand = secrets.SystemRandom()
 _SUIT_SYMBOLS = {"s": "♠", "h": "♥", "d": "♦", "c": "♣"}
@@ -136,6 +147,12 @@ class GameOrchestrator:
             board_hint = mode.hero_hint_boards(player, hand.community_boards)
             if board_hint is not None:
                 return board_hint
+        if hand.mode_name == "haunted_holdem":
+            return mode.hero_hint(player, [*hand.community_cards, *hand.haunted_cards])
+        if hand.mode_name == "good_bad_ugly" and isinstance(mode, GoodBadUglyMode):
+            good_r = hand.gbu_cards[0].rank if hand.gbu_revealed >= 1 and len(hand.gbu_cards) >= 3 else None
+            bad_r = hand.gbu_cards[1].rank if hand.gbu_revealed >= 2 and len(hand.gbu_cards) >= 3 else None
+            return mode.hero_hint_with_gbu(player, hand.community_cards, good_r, bad_r)
         custom = mode.hero_hint(player, hand.community_cards)
         if custom is not None:
             return custom
@@ -214,6 +231,8 @@ class GameOrchestrator:
 
             turn_info = None
             active_pid = hand.betting.active_player_id if hand.betting else hand.blackjack_active_id
+            if not active_pid and hand.mega_state and hand.mega_state.get("subphase") == "draft":
+                active_pid = hand.mega_state.get("active_drafter_id")
             if active_pid and active_pid == viewer_id and viewer is not None and hand.betting is not None:
                 turn_info = get_valid_actions(viewer, hand.betting)
             blackjack_info = None
@@ -299,6 +318,49 @@ class GameOrchestrator:
                 ),
                 "blackjack_info": blackjack_info,
                 "kill_rank": hand.kill_rank,
+                "elevator_info": (
+                    {
+                        "pending": hand.elevator_pending is not None,
+                        "street": hand.elevator_pending["street"] if hand.elevator_pending else None,
+                        "dropped_idx": hand.elevator_pending["dropped_idx"] if hand.elevator_pending else None,
+                        "dropped_card": hand.elevator_pending["dropped_card"].to_dict() if hand.elevator_pending else None,
+                        "history": list(hand.elevator_history),
+                    }
+                    if hand.mode_name == "elevator"
+                    else None
+                ),
+                "haunted_cards": (
+                    list(hand.haunted_entries) if hand.mode_name == "haunted_holdem" else []
+                ),
+                "gbu_info": (
+                    {
+                        "revealed": hand.gbu_revealed,
+                        "cards": [
+                            {
+                                "role": role,
+                                "card": (
+                                    hand.gbu_cards[idx].to_dict()
+                                    if idx < hand.gbu_revealed and idx < len(hand.gbu_cards)
+                                    else None
+                                ),
+                            }
+                            for idx, role in enumerate(("good", "bad", "ugly"))
+                        ],
+                        "bad_overrides_good": (
+                            hand.gbu_revealed >= 2
+                            and len(hand.gbu_cards) >= 2
+                            and hand.gbu_cards[0].rank == hand.gbu_cards[1].rank
+                        ),
+                        "ugly_eliminated_names": list(hand.ugly_eliminated_names),
+                    }
+                    if hand.mode_name == "good_bad_ugly"
+                    else None
+                ),
+                "mega_info": (
+                    self._project_mega_info(room, hand, viewer_id)
+                    if hand.mode_name == "mega_draft"
+                    else None
+                ),
                 "roulette_info": (
                     {
                         "my_suit": hand.roulette_suits.get(viewer_id),
@@ -556,6 +618,7 @@ class GameOrchestrator:
             await self.broadcast_room_state(room)
         return True, ""
 
+
     async def _conclude_mode_poll(self, room: Room) -> None:
         sel = room.pending_mode_selection
         if not sel:
@@ -760,16 +823,18 @@ class GameOrchestrator:
         deck = mode.build_deck(room.settings)
         mode.deal_hole_cards(eligible, deck)
         rounds = mode.get_betting_rounds()
-        first_round = rounds[0]
+        first_round = "mega_auction" if mode.name == "mega_draft" else rounds[0]
+        gbu_cards = deck.draw(3) if mode.name == "good_bad_ugly" else []
 
         hand = HandState(
             hand_number=room.hand_number,
             mode_name=mode.name,
             deck=deck,
             participant_ids=[p.player_id for p in eligible],
-            round_index=0,
+            round_index=-1 if mode.name == "mega_draft" else 0,
             phase=first_round,
             kill_rank=kill_rank,
+            gbu_cards=gbu_cards,
         )
         room.hand_state = hand
         room.status = RoomStatus.PLAYING
@@ -824,18 +889,21 @@ class GameOrchestrator:
         if bb_player.stack == 0:
             bb_player.status = PlayerStatus.ALL_IN
 
-        betting = BettingState(
-            round_name=first_round,
-            big_blind=room.settings.big_blind,
-            current_bet=max(sb_player.current_bet, bb_player.current_bet, room.settings.big_blind),
-            last_full_raise_delta=room.settings.big_blind,
-            last_full_raise_seq=0,
-        )
-        hand.betting = betting
+        if mode.name != "mega_draft":
+            betting = BettingState(
+                round_name=first_round,
+                big_blind=room.settings.big_blind,
+                current_bet=max(sb_player.current_bet, bb_player.current_bet, room.settings.big_blind),
+                last_full_raise_delta=room.settings.big_blind,
+                last_full_raise_seq=0,
+            )
+            hand.betting = betting
 
         room.add_log(
             f"Hand #{room.hand_number} ({mode.label}) started. Blinds {room.settings.small_blind}/{room.settings.big_blind}."
         )
+        if mode.name == "good_bad_ugly":
+            room.add_log("Good, Bad, Ugly: 3 hidden fate cards placed face-down in the middle.")
 
         # Send hand:start individually so hole cards stay private
         seq = self._next_seq(room)
@@ -855,6 +923,10 @@ class GameOrchestrator:
                 },
                 seq,
             )
+
+        if mode.name == "mega_draft":
+            await self._start_mega_auction(room)
+            return True, ""
 
         await self._advance_betting_or_street(room)
         return True, ""
@@ -1120,6 +1192,7 @@ class GameOrchestrator:
         else:
             await self.broadcast_room_state(room)
         return True, ""
+
 
     async def _on_roulette_suit_timeout(self, room_id: str) -> None:
         room = self.room_manager.get_room(room_id)
@@ -1645,6 +1718,64 @@ class GameOrchestrator:
         else:
             room.add_log(f"{next_round.capitalize()} betting round started.")
 
+        # Elevator Hold'em: pause briefly on Flop/Turn/River so players see lowest card drop, then replace
+        if mode.name == "elevator" and hand.community_cards:
+            drop_idx = find_lowest_board_index(hand.community_cards)
+            dropped = hand.community_cards[drop_idx]
+            replacement = hand.deck.draw(1)[0]
+            hand.elevator_pending = {
+                "street": next_round,
+                "dropped_idx": drop_idx,
+                "dropped_card": dropped,
+                "replacement": replacement,
+                "target_round": next_round,
+            }
+            if self.roulette_step_ms > 0:
+                hand.phase = "elevator_swap"
+                hand.betting = None
+                room.add_log(
+                    f"Elevator {next_round.capitalize()}: lowest card {dropped.label} dropping..."
+                )
+                room.timer_controller.start_timer(
+                    TimerKind.ELEVATOR_SWAP,
+                    self.roulette_step_ms,
+                    self._on_elevator_swap_timeout,
+                    room.room_id,
+                )
+                await self.broadcast_room_state(room)
+                return
+            self._apply_elevator_swap(room)
+
+        # The Good, Bad, Ugly: flip Good (Flop), Bad (Turn), Ugly (River)
+        if mode.name == "good_bad_ugly" and len(hand.gbu_cards) == 3:
+            if next_round == "flop":
+                hand.gbu_revealed = 1
+                good_c = hand.gbu_cards[0]
+                room.add_log(
+                    f"The Good flipped: {good_c.label} -> Every {_rank_label(good_c.rank)} is WILD!"
+                )
+            elif next_round == "turn":
+                hand.gbu_revealed = 2
+                bad_c = hand.gbu_cards[1]
+                override_note = (
+                    " (Overrides The Good!)"
+                    if bad_c.rank == hand.gbu_cards[0].rank
+                    else ""
+                )
+                room.add_log(
+                    f"The Bad flipped: {bad_c.label} -> Every {_rank_label(bad_c.rank)} is DEAD!{override_note}"
+                )
+            elif next_round == "river":
+                hand.gbu_revealed = 3
+                ugly_c = hand.gbu_cards[2]
+                room.add_log(
+                    f"The Ugly flipped: {ugly_c.label} -> Holders of {_rank_label(ugly_c.rank)} knocked out!"
+                )
+                sole_survivor = await self._apply_gbu_ugly_knockout(room, ugly_c)
+                if sole_survivor is not None:
+                    await self._resolve_uncontested_win(room, sole_survivor)
+                    return
+
         # Check if further betting is possible on this street
         participants = self._hand_participants(room)
         able = [p for p in participants if p.status == PlayerStatus.SEATED and p.stack > 0]
@@ -1686,6 +1817,26 @@ class GameOrchestrator:
             return False, err
 
         room.timer_controller.cancel()
+        if hand.mode_name == "haunted_holdem" and action == "fold" and player.hole_cards:
+            folded_cards = list(player.hole_cards)
+            hand.haunted_cards.extend(folded_cards)
+            for c in folded_cards:
+                hand.haunted_entries.append(
+                    {"card": c.to_dict(), "owner_name": player.display_name}
+                )
+            room.add_log(
+                f"Haunted Board: {player.display_name} folded {' '.join(c.label for c in folded_cards)} face-up into the middle."
+            )
+            await self.broadcast_event(
+                room,
+                "hand:haunted_fold",
+                {
+                    "player_id": player_id,
+                    "display_name": player.display_name,
+                    "cards": [c.to_dict() for c in folded_cards],
+                },
+            )
+
         pot_total = sum(p.total_hand_bet for p in self._hand_participants(room))
         act_label = action.upper() if action != "raise" else f"RAISE TO {player.current_bet}"
         if action == "all_in":
@@ -1759,6 +1910,7 @@ class GameOrchestrator:
             await self.broadcast_room_state(room)
         return True, ""
 
+
     async def _on_turn_timeout(self, room_id: str, player_id: str) -> None:
         room = self.room_manager.get_room(room_id)
         if not room or room.status != RoomStatus.PLAYING or not room.hand_state or not room.hand_state.betting:
@@ -1823,6 +1975,28 @@ class GameOrchestrator:
             result = multi_eval(
                 participants,
                 hand.community_boards,
+                contribs,
+                folded,
+                room.dealer_seat,
+                room.settings.max_players,
+            )
+        elif isinstance(mode, GoodBadUglyMode):
+            good_r = hand.gbu_cards[0].rank if hand.gbu_revealed >= 1 and len(hand.gbu_cards) >= 3 else None
+            bad_r = hand.gbu_cards[1].rank if hand.gbu_revealed >= 2 and len(hand.gbu_cards) >= 3 else None
+            result = mode.evaluate_showdown_gbu(
+                participants,
+                hand.community_cards,
+                contribs,
+                folded,
+                room.dealer_seat,
+                good_rank=good_r,
+                bad_rank=bad_r,
+                max_seats=room.settings.max_players,
+            )
+        elif hand.mode_name == "haunted_holdem":
+            result = mode.evaluate_showdown(
+                participants,
+                [*hand.community_cards, *hand.haunted_cards],
                 contribs,
                 folded,
                 room.dealer_seat,
@@ -2128,6 +2302,7 @@ class GameOrchestrator:
             await self.broadcast_room_state(room)
         return True, ""
 
+
     async def _on_rabbit_timeout(self, room_id: str) -> None:
         room = self.room_manager.get_room(room_id)
         if not room or room.status != RoomStatus.RABBIT_VOTE or not room.hand_state or not room.hand_state.rabbit_vote:
@@ -2241,6 +2416,7 @@ class GameOrchestrator:
         await self.broadcast_room_state(room)
         return True, ""
 
+
     async def pause_game(self, room: Room, actor_id: str) -> tuple[bool, str]:
         if room.host_id != actor_id:
             return False, "Only the host can pause the table"
@@ -2272,6 +2448,7 @@ class GameOrchestrator:
         await self.broadcast_room_state(room)
         return True, ""
 
+
     async def resume_game(self, room: Room, actor_id: str) -> tuple[bool, str]:
         if room.host_id != actor_id:
             return False, "Only the host can resume the table"
@@ -2293,6 +2470,7 @@ class GameOrchestrator:
         )
         await self.broadcast_room_state(room)
         return True, ""
+
 
     async def handle_tease_cards(
         self, room: Room, player_id: str, card_codes: Any
@@ -2344,6 +2522,7 @@ class GameOrchestrator:
         await self.broadcast_room_state(room)
         return True, ""
 
+
     async def show_player_cards(self, room: Room, player_id: str) -> tuple[bool, str]:
         """Allow a player to voluntarily reveal their hole cards post-round before the next hand."""
         if room.status not in (RoomStatus.BETWEEN_HANDS, RoomStatus.RABBIT_VOTE):
@@ -2383,6 +2562,7 @@ class GameOrchestrator:
         )
         await self.broadcast_room_state(room)
         return True, ""
+
 
     async def kick_player_safely(self, room: Room, host_id: str, target_id: str) -> tuple[bool, str]:
         target = room.players.get(target_id)
@@ -2445,3 +2625,480 @@ class GameOrchestrator:
 
         await self.broadcast_room_state(room)
         return True, ""
+
+    # ------------------------------------------------------------------
+    # Elevator Hold'em helpers
+    # ------------------------------------------------------------------
+    def _apply_elevator_swap(self, room: Room) -> None:
+        hand = room.hand_state
+        if not hand or not hand.elevator_pending:
+            return
+        pending = hand.elevator_pending
+        drop_idx = int(pending["dropped_idx"])
+        dropped: Card = pending["dropped_card"]
+        replacement: Card = pending["replacement"]
+        target_round = str(pending["target_round"])
+
+        if 0 <= drop_idx < len(hand.community_cards):
+            hand.community_cards[drop_idx] = replacement
+        hand.community_boards = [list(hand.community_cards)] if hand.community_cards else []
+        hand.elevator_history.append(
+            {
+                "street": pending["street"],
+                "dropped": dropped.to_dict(),
+                "replacement": replacement.to_dict(),
+            }
+        )
+        hand.elevator_pending = None
+        hand.phase = target_round
+        hand.betting = BettingState(
+            round_name=target_round,
+            big_blind=room.settings.big_blind,
+            current_bet=0,
+            last_full_raise_delta=room.settings.big_blind,
+            last_full_raise_seq=0,
+        )
+        room.add_log(
+            f"Elevator {target_round.capitalize()}: replaced {dropped.label} -> {replacement.label}."
+        )
+
+    async def _on_elevator_swap_timeout(self, room_id: str) -> None:
+        room = self.room_manager.get_room(room_id)
+        if not room or room.status != RoomStatus.PLAYING or not room.hand_state:
+            return
+        hand = room.hand_state
+        if hand.phase != "elevator_swap" or not hand.elevator_pending:
+            return
+        self._apply_elevator_swap(room)
+        participants = self._hand_participants(room)
+        able = [p for p in participants if p.status == PlayerStatus.SEATED and p.stack > 0]
+        if len(able) < 2:
+            await self.broadcast_room_state(room)
+            if self.runout_delay_s > 0:
+                await asyncio.sleep(self.runout_delay_s)
+            while room.status == RoomStatus.PAUSED:
+                await asyncio.sleep(0.1)
+            await self._on_betting_round_complete(room)
+            return
+        await self._advance_betting_or_street(room)
+
+    # ------------------------------------------------------------------
+    # The Good, Bad, Ugly helper
+    # ------------------------------------------------------------------
+    async def _apply_gbu_ugly_knockout(
+        self, room: Room, ugly_card: Card
+    ) -> Optional[Player]:
+        """Eliminate active players holding `ugly_card.rank` unless all would be eliminated."""
+        hand = room.hand_state
+        if not hand:
+            return None
+        participants = self._hand_participants(room)
+        active = [
+            p for p in participants if p.status in (PlayerStatus.SEATED, PlayerStatus.ALL_IN)
+        ]
+        if not active:
+            return None
+        doomed = [
+            p
+            for p in active
+            if any(not c.is_joker and c.rank == ugly_card.rank for c in p.hole_cards)
+        ]
+        if not doomed:
+            return None
+        if len(doomed) == len(active):
+            room.add_log(
+                f"The Ugly ({ugly_card.label}) would eliminate everyone — nobody goes out!"
+            )
+            await self.broadcast_event(
+                room,
+                "hand:gbu_ugly",
+                {"ugly_card": ugly_card.to_dict(), "eliminated": [], "all_safe": True},
+            )
+            return None
+
+        elim_names: list[str] = []
+        elim_ids: list[str] = []
+        for p in doomed:
+            p.status = PlayerStatus.FOLDED
+            elim_names.append(p.display_name)
+            elim_ids.append(p.player_id)
+            room.add_log(
+                f"The Ugly ({ugly_card.label}) knocked out {p.display_name}!"
+            )
+        hand.ugly_eliminated_names = elim_names
+        await self.broadcast_event(
+            room,
+            "hand:gbu_ugly",
+            {"ugly_card": ugly_card.to_dict(), "eliminated": elim_ids, "all_safe": False},
+        )
+        survivors = [
+            p for p in active if p.status in (PlayerStatus.SEATED, PlayerStatus.ALL_IN)
+        ]
+        if len(survivors) == 1:
+            return survivors[0]
+        return None
+
+    # ------------------------------------------------------------------
+    # Mega Draft helpers
+    # ------------------------------------------------------------------
+    def _project_mega_info(
+        self, room: Room, hand: HandState, viewer_id: str
+    ) -> Optional[dict[str, Any]]:
+        ms = hand.mega_state
+        if not ms:
+            return None
+        subphase = ms["subphase"]
+        if subphase == "complete":
+            return None
+        viewer = room.players.get(viewer_id)
+        cum_bid = int(ms["cumulative_bids"].get(viewer_id, 0))
+        rem_stack = max(0, (viewer.stack if viewer else 0) - cum_bid)
+        active_bidders: list[str] = ms.get("active_bidders", [])
+        round_bids: dict[str, int] = ms.get("round_bids", {})
+        can_bid = (
+            subphase in ("auction", "tiebreak")
+            and viewer_id in active_bidders
+            and viewer_id not in round_bids
+        )
+        active_drafter = ms.get("active_drafter_id")
+        reveal_pool = subphase == "draft" and active_drafter == viewer_id
+        pool_cards: list[Optional[Card]] = ms.get("draft_pool", [])
+        projected_pool = [
+            {
+                "slot": idx,
+                "card": card.to_dict() if (reveal_pool and card is not None) else None,
+                "taken": card is None,
+            }
+            for idx, card in enumerate(pool_cards)
+        ]
+        return {
+            "subphase": subphase,
+            "my_bid_submitted": viewer_id in round_bids,
+            "my_cumulative_bid": cum_bid,
+            "can_bid": can_bid,
+            "min_bid": min(rem_stack, room.settings.big_blind) if can_bid else 0,
+            "max_bid": rem_stack if can_bid else 0,
+            "submitted_player_ids": list(round_bids.keys()),
+            "active_bidder_ids": list(active_bidders),
+            "tied_player_ids": list(ms.get("tied_ids", [])),
+            "leaderboard": list(ms.get("leaderboard", [])),
+            "pot_fallback": bool(ms.get("pot_fallback", False)),
+            "draft_round": int(ms.get("draft_round", 0)),
+            "draft_order": list(ms.get("draft_order", [])),
+            "active_drafter_id": active_drafter,
+            "draft_pool": projected_pool,
+        }
+
+    async def _start_mega_auction(self, room: Room) -> None:
+        hand = room.hand_state
+        if not hand:
+            return
+        hand.phase = "mega_auction"
+        round_bids: dict[str, int] = {}
+        for pid in hand.participant_ids:
+            p = room.players.get(pid)
+            if p and p.stack <= 0:
+                round_bids[pid] = 0
+        hand.mega_state = {
+            "subphase": "auction",
+            "active_bidders": list(hand.participant_ids),
+            "round_bids": dict(round_bids),
+            "cumulative_bids": {pid: 0 for pid in hand.participant_ids},
+            "tied_ids": [],
+            "leaderboard": [],
+            "pot_fallback": False,
+            "draft_round": 0,
+            "draft_order": [],
+            "draft_turn_idx": 0,
+            "active_drafter_id": None,
+            "draft_pool": [],
+        }
+        if len(round_bids) >= len(hand.participant_ids):
+            await self._evaluate_mega_bids(room)
+            return
+        duration_ms = max(20, room.settings.turn_timer_seconds) * 1000
+        room.timer_controller.start_timer(
+            TimerKind.MEGA_AUCTION,
+            duration_ms,
+            self._on_mega_auction_timeout,
+            room.room_id,
+        )
+        await self.broadcast_room_state(room)
+
+    async def handle_mega_bid(
+        self, room: Room, player_id: str, amount: Any
+    ) -> tuple[bool, str]:
+        if room.status == RoomStatus.PAUSED:
+            return False, "Table is currently paused by the host"
+        if room.status != RoomStatus.PLAYING or not room.hand_state:
+            return False, "No active hand"
+        hand = room.hand_state
+        ms = hand.mega_state
+        if not ms or ms.get("subphase") not in ("auction", "tiebreak"):
+            return False, "Not currently accepting Mega Draft auction bids"
+        if player_id not in ms["active_bidders"]:
+            return False, "You are not an active bidder in this auction round"
+        if player_id in ms["round_bids"]:
+            return False, "You already submitted your sealed bid"
+
+        player = room.players.get(player_id)
+        if not player:
+            return False, "Player not found"
+        try:
+            bid_amt = int(amount)
+        except (TypeError, ValueError):
+            return False, "Invalid bid amount"
+
+        prior = int(ms["cumulative_bids"].get(player_id, 0))
+        rem_stack = max(0, player.stack - prior)
+        min_bid = min(rem_stack, room.settings.big_blind)
+        if bid_amt < min_bid or bid_amt > rem_stack:
+            return False, f"Bid must be between ${min_bid:,} and ${rem_stack:,}"
+
+        ms["round_bids"][player_id] = bid_amt
+        ms["cumulative_bids"][player_id] = prior + bid_amt
+
+        if len(ms["round_bids"]) >= len(ms["active_bidders"]):
+            room.timer_controller.cancel()
+            await self._evaluate_mega_bids(room)
+            return True, ""
+
+        await self.broadcast_room_state(room)
+        return True, ""
+
+    async def _on_mega_auction_timeout(self, room_id: str) -> None:
+        room = self.room_manager.get_room(room_id)
+        if not room or room.status != RoomStatus.PLAYING or not room.hand_state:
+            return
+        hand = room.hand_state
+        ms = hand.mega_state
+        if not ms or ms.get("subphase") not in ("auction", "tiebreak"):
+            return
+        for pid in ms["active_bidders"]:
+            if pid in ms["round_bids"]:
+                continue
+            p = room.players.get(pid)
+            prior = int(ms["cumulative_bids"].get(pid, 0))
+            rem = max(0, (p.stack if p else 0) - prior)
+            auto_bid = min(rem, room.settings.big_blind)
+            ms["round_bids"][pid] = auto_bid
+            ms["cumulative_bids"][pid] = prior + auto_bid
+            if p:
+                room.add_log(f"{p.display_name} timed out on auction -> Auto-bid ${auto_bid:,}.")
+        await self._evaluate_mega_bids(room)
+
+    async def _evaluate_mega_bids(self, room: Room) -> None:
+        hand = room.hand_state
+        if not hand or not hand.mega_state:
+            return
+        ms = hand.mega_state
+        participants = self._hand_participants(room)
+        res = resolve_mega_auction(
+            participants,
+            ms["cumulative_bids"],
+            room.dealer_seat,
+            room.settings.max_players,
+        )
+        if res["status"] == "tiebreak":
+            tied_ids = list(res["tied_ids"])
+            ms["subphase"] = "tiebreak"
+            ms["tied_ids"] = tied_ids
+            ms["leaderboard"] = res["leaderboard"]
+            ms["active_bidders"] = tied_ids
+            ms["round_bids"] = {}
+            hand.phase = "mega_auction"
+            names = ", ".join(
+                room.players[pid].display_name for pid in tied_ids if pid in room.players
+            )
+            room.add_log(f"Mega Draft Auction tie for 1st ({names})! Blind tie-breaker started.")
+            for pid in tied_ids:
+                p = room.players.get(pid)
+                rem = max(0, (p.stack if p else 0) - int(ms["cumulative_bids"].get(pid, 0)))
+                if rem == 0:
+                    ms["round_bids"][pid] = 0
+            if len(ms["round_bids"]) >= len(tied_ids):
+                await self._evaluate_mega_bids(room)
+                return
+            duration_ms = max(20, room.settings.turn_timer_seconds) * 1000
+            room.timer_controller.start_timer(
+                TimerKind.MEGA_AUCTION,
+                duration_ms,
+                self._on_mega_auction_timeout,
+                room.room_id,
+            )
+            await self.broadcast_event(
+                room,
+                "hand:mega_leaderboard",
+                {"tiebreak": True, "leaderboard": res["leaderboard"]},
+            )
+            await self.broadcast_room_state(room)
+            return
+
+        # Auction settled cleanly -> apply stack deltas & pot additions
+        for pid, delta in res["stack_deltas"].items():
+            p = room.players.get(pid)
+            if p and delta != 0:
+                p.stack = max(0, p.stack + delta)
+                if p.stack == 0 and p.status == PlayerStatus.SEATED:
+                    p.status = PlayerStatus.ALL_IN
+        for pid, pot_add in res["pot_adds"].items():
+            p = room.players.get(pid)
+            if p and pot_add > 0:
+                p.total_hand_bet += pot_add
+
+        ms["subphase"] = "leaderboard"
+        ms["tied_ids"] = []
+        ms["leaderboard"] = res["leaderboard"]
+        ms["pot_fallback"] = res["pot_fallback"]
+        ms["draft_order"] = res["ordered_ids"]
+        hand.phase = "mega_leaderboard"
+
+        winner_name = room.players[res["ordered_ids"][0]].display_name
+        room.add_log(
+            f"Mega Draft Auction settled: {winner_name} picks 1st"
+            + (" (all bids added to pot)." if res["pot_fallback"] else " (1st & 2nd split among others).")
+        )
+        await self.broadcast_event(
+            room,
+            "hand:mega_leaderboard",
+            {"tiebreak": False, "leaderboard": res["leaderboard"]},
+        )
+
+        if self.announce_delay_ms > 0:
+            lb_ms = 4000
+            room.timer_controller.start_timer(
+                TimerKind.MEGA_LEADERBOARD,
+                lb_ms,
+                self._on_mega_leaderboard_timeout,
+                room.room_id,
+            )
+            await self.broadcast_room_state(room)
+            return
+
+        await self._start_mega_draft_round(room, 1)
+
+    async def _on_mega_leaderboard_timeout(self, room_id: str) -> None:
+        room = self.room_manager.get_room(room_id)
+        if not room or room.status != RoomStatus.PLAYING or not room.hand_state:
+            return
+        hand = room.hand_state
+        if hand.phase != "mega_leaderboard" or not hand.mega_state:
+            return
+        await self._start_mega_draft_round(room, 1)
+
+    async def _start_mega_draft_round(self, room: Room, round_num: int) -> None:
+        hand = room.hand_state
+        if not hand or not hand.mega_state:
+            return
+        ms = hand.mega_state
+        pool = hand.deck.draw(12)
+        ms["subphase"] = "draft"
+        ms["draft_round"] = round_num
+        ms["draft_pool"] = list(pool)
+        ms["draft_turn_idx"] = 0
+        first_picker = ms["draft_order"][0]
+        ms["active_drafter_id"] = first_picker
+        hand.phase = "mega_draft"
+        room.add_log(f"Mega Draft Round {round_num}/2 started (12 cards opened).")
+
+        duration_ms = 8000
+        room.timer_controller.start_timer(
+            TimerKind.MEGA_DRAFT,
+            duration_ms,
+            self._on_mega_draft_timeout,
+            room.room_id,
+            first_picker,
+            target_player_id=first_picker,
+        )
+        await self.broadcast_room_state(room)
+
+    async def handle_mega_pick(
+        self, room: Room, player_id: str, slot_index: Any
+    ) -> tuple[bool, str]:
+        if room.status == RoomStatus.PAUSED:
+            return False, "Table is currently paused by the host"
+        if room.status != RoomStatus.PLAYING or not room.hand_state:
+            return False, "No active hand"
+        hand = room.hand_state
+        ms = hand.mega_state
+        if hand.phase != "mega_draft" or not ms or ms.get("subphase") != "draft":
+            return False, "Not currently in Mega Draft card picking phase"
+        if ms.get("active_drafter_id") != player_id:
+            return False, "It is not your turn to pick a card"
+        try:
+            idx = int(slot_index)
+        except (TypeError, ValueError):
+            return False, "Invalid card slot index"
+
+        pool: list[Optional[Card]] = ms["draft_pool"]
+        if not (0 <= idx < len(pool)) or pool[idx] is None:
+            return False, "That card slot has already been picked"
+
+        player = room.players.get(player_id)
+        if not player:
+            return False, "Player not found"
+
+        picked = pool[idx]
+        assert picked is not None
+        pool[idx] = None
+        player.hole_cards.append(picked)
+        room.timer_controller.cancel()
+
+        await self.emit_to_player(
+            player_id,
+            "hand:your_cards",
+            {"your_cards": [c.to_dict() for c in player.hole_cards]},
+            None,
+        )
+        room.add_log(
+            f"Mega Draft R{ms['draft_round']}: {player.display_name} drafted 1 card."
+        )
+
+        ms["draft_turn_idx"] += 1
+        if ms["draft_turn_idx"] < len(ms["draft_order"]):
+            next_picker = ms["draft_order"][ms["draft_turn_idx"]]
+            ms["active_drafter_id"] = next_picker
+            duration_ms = 8000
+            room.timer_controller.start_timer(
+                TimerKind.MEGA_DRAFT,
+                duration_ms,
+                self._on_mega_draft_timeout,
+                room.room_id,
+                next_picker,
+                target_player_id=next_picker,
+            )
+            await self.broadcast_room_state(room)
+            return True, ""
+
+        # Return remaining unpicked cards to deck and reshuffle
+        leftover = [c for c in pool if c is not None]
+        hand.deck.return_and_shuffle(leftover)
+
+        if int(ms["draft_round"]) == 1:
+            await self._start_mega_draft_round(room, 2)
+            return True, ""
+
+        # Round 2 finished -> move directly to Flop (skipping Preflop betting)
+        ms["subphase"] = "complete"
+        ms["active_drafter_id"] = None
+        hand.round_index = -1
+        mode = get_game_mode(hand.mode_name)
+        await self._advance_to_next_street_or_showdown(room, mode)
+        return True, ""
+
+    async def _on_mega_draft_timeout(self, room_id: str, player_id: str) -> None:
+        room = self.room_manager.get_room(room_id)
+        if not room or room.status != RoomStatus.PLAYING or not room.hand_state:
+            return
+        hand = room.hand_state
+        ms = hand.mega_state
+        if hand.phase != "mega_draft" or not ms or ms.get("active_drafter_id") != player_id:
+            return
+        pool: list[Optional[Card]] = ms["draft_pool"]
+        first_open = next((i for i, c in enumerate(pool) if c is not None), None)
+        if first_open is None:
+            return
+        p = room.players.get(player_id)
+        if p:
+            room.add_log(f"{p.display_name} timed out drafting -> Auto-picked slot #{first_open + 1}.")
+        await self.handle_mega_pick(room, player_id, first_open)

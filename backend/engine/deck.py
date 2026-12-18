@@ -133,6 +133,15 @@ class Deck:
         """Return upcoming board cards for Rabbit Hunting without mutating."""
         return self._cards[self._cursor : self._cursor + count]
 
+    def return_and_shuffle(self, cards: list[Card]) -> None:
+        """Return unpicked cards into the remaining deck tail and reshuffle."""
+        if not cards:
+            return
+        remaining = list(self._cards[self._cursor :])
+        remaining.extend(cards)
+        _sys_rand.shuffle(remaining)
+        self._cards = list(self._cards[: self._cursor]) + remaining
+
     @property
     def remaining_count(self) -> int:
         return len(self._cards) - self._cursor

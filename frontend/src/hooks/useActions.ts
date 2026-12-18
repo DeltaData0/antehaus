@@ -49,6 +49,14 @@ export function useActions() {
     wsClient.send('player:select_kill_card', { rank });
   }, []);
 
+  const submitMegaBid = useCallback((amount: number) => {
+    wsClient.send('player:mega_bid', { amount });
+  }, []);
+
+  const submitMegaPick = useCallback((slotIndex: number) => {
+    wsClient.send('player:mega_pick', { slot_index: slotIndex });
+  }, []);
+
   const voteRabbit = useCallback(
     (vote: boolean) => {
       setMyRabbitVote(vote);
@@ -157,6 +165,8 @@ export function useActions() {
     submitBlackjackAction,
     submitRouletteSuit,
     selectKillCard,
+    submitMegaBid,
+    submitMegaPick,
     voteRabbit,
     requestRebuy,
     sendChips,

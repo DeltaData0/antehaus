@@ -8,17 +8,29 @@ import { AntehausLogo } from '../shared/AntehausLogo';
 
 const MODE_LABELS: Record<string, string> = {
   holdem: "Texas Hold'em",
+  elevator: 'Elevator Poker',
+  haunted_holdem: "Haunted Hold'em",
   tictactoe: 'Tic-Tac-Toe',
   pineapple: 'Crazy Pineapple',
   double_pot: 'Double Pot',
   three_two_one: '3-2-1 Split',
+  seven_card_double: '7 Card Double',
+  hilo_holdem: "Hi-Lo Hold'em",
   pokerpatti: 'PokerPatti 3+2',
+  poker21: 'Poker 21 (2+2)',
   omaha: 'Omaha (4-Card)',
+  hilo_omaha: 'Hi-Lo Omaha',
   five55: '555 (3+2)',
   seven77: '777 (3+2)',
   nine99: '999 (3+2)',
   five_card_draw: '5 Card Draw',
+  deuce_wild_draw: 'Deuce Wild Draw',
   joker_holdem: "Joker Hold'em",
+  blackjack_mayhem: 'Blackjack Mayhem',
+  roulette_flop: 'Roulette Flop',
+  kill_card: 'Kill Card',
+  good_bad_ugly: 'Good, Bad, Ugly',
+  mega_draft: 'Mega Draft',
 };
 
 import { FeltTheme } from '../../store/types';

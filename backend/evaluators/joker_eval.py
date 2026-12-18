@@ -24,26 +24,35 @@ def _fill_high_ranks(existing: list[int], count: int, exclude: set[int]) -> list
     return sorted(chosen, reverse=True)
 
 
-def evaluate_5card_with_jokers(cards: list[Card]) -> tuple[tuple[int, tuple[int, ...]], str]:
-    """Evaluate exactly 5 cards allowing 0-4 wild Jokers; Five of a Kind (category 9) is best."""
+def _is_wild_card(card: Card, wild_ranks: set[int] | None = None) -> bool:
+    return card.is_joker or (bool(wild_ranks) and card.rank in wild_ranks)
+
+
+def evaluate_5card_with_jokers(
+    cards: list[Card], wild_ranks: set[int] | None = None
+) -> tuple[tuple[int, tuple[int, ...]], str]:
+    """Evaluate exactly 5 cards allowing Jokers and/or custom `wild_ranks`; Five of a Kind (9) is best."""
     if len(cards) != 5:
         raise ValueError("evaluate_5card_with_jokers requires exactly 5 cards")
 
-    wild_idx = next((i for i, c in enumerate(cards) if c.is_wild_ace), None)
+    wild_idx = next(
+        (i for i, c in enumerate(cards) if c.is_wild_ace and not (wild_ranks and c.rank in wild_ranks)),
+        None,
+    )
     if wild_idx is not None:
         best_score: tuple[int, tuple[int, ...]] | None = None
         best_label = ""
         for suit in ("s", "h", "d", "c"):
             variant = list(cards)
             variant[wild_idx] = Card(rank=14, suit=suit)  # type: ignore[arg-type]
-            score, label = evaluate_5card_with_jokers(variant)
+            score, label = evaluate_5card_with_jokers(variant, wild_ranks=wild_ranks)
             if best_score is None or score > best_score:
                 best_score = score
                 best_label = label
         assert best_score is not None
         return best_score, best_label
 
-    naturals = [c for c in cards if not c.is_joker]
+    naturals = [c for c in cards if not _is_wild_card(c, wild_ranks)]
     jokers = 5 - len(naturals)
     if jokers == 0:
         return evaluate_5card(cards)
@@ -124,23 +133,45 @@ def evaluate_5card_with_jokers(cards: list[Card]) -> tuple[tuple[int, tuple[int,
 
 
 def evaluate_best_joker_holdem_with_cards(
-    hole_cards: list[Card], community_cards: list[Card]
+    hole_cards: list[Card],
+    community_cards: list[Card],
+    wild_ranks: set[int] | None = None,
 ) -> tuple[tuple[int, tuple[int, ...]], str, list[Card]]:
-    """Return (score, label, best_5_cards) from hole + community cards supporting wild Jokers."""
+    """Return (score, label, best_5_cards) from hole + community cards supporting Jokers & wild ranks."""
     all_cards = [*hole_cards, *community_cards]
     if len(all_cards) < 5:
-        naturals = [c for c in all_cards if not c.is_joker]
+        naturals = [c for c in all_cards if not _is_wild_card(c, wild_ranks)]
         jokers = len(all_cards) - len(naturals)
         ranks = sorted((c.rank for c in naturals), reverse=True)
-        if jokers >= 2 and not ranks:
-            return (1, (14,)), "Pocket Aces (Wild)", list(all_cards)
-        if jokers > 0 and ranks:
-            best_r = ranks[0]
-            if jokers + Counter(ranks)[best_r] == 3:
-                return (3, (best_r,)), f"Trips {PLURAL_RANK_LABELS[best_r]}", list(all_cards)
-            return (1, (best_r,)), f"Pair of {PLURAL_RANK_LABELS[best_r]}", list(all_cards)
         counts = Counter(ranks)
+        if jokers > 0 and not ranks:
+            if jokers >= 4:
+                return (7, (14,)), "Four of a Kind, Aces (Wild)", list(all_cards)
+            if jokers == 3:
+                return (3, (14,)), "Trips Aces (Wild)", list(all_cards)
+            if jokers == 2:
+                return (1, (14,)), "Pocket Aces (Wild)", list(all_cards)
+            return (0, (14,)), "Ace High (Wild)", list(all_cards)
+        if jokers > 0 and ranks:
+            # Make highest group possible with remaining wilds
+            best_r = max(counts.keys(), key=lambda r: (counts[r], r))
+            total_cnt = counts[best_r] + jokers
+            if total_cnt >= 4:
+                others = sorted((r for r in ranks if r != best_r), reverse=True)
+                return (7, (best_r, others[0] if others else 0)), f"Four of a Kind, {PLURAL_RANK_LABELS[best_r]}", list(all_cards)
+            if total_cnt == 3:
+                others = sorted((r for r in ranks if r != best_r), reverse=True)
+                return (3, (best_r, *others[:1])), f"Trips {PLURAL_RANK_LABELS[best_r]}", list(all_cards)
+            if total_cnt == 2:
+                others = sorted((r for r in ranks if r != best_r), reverse=True)
+                return (1, (best_r, *others[:2])), f"Pair of {PLURAL_RANK_LABELS[best_r]}", list(all_cards)
         groups = sorted(counts.items(), key=lambda kv: (kv[1], kv[0]), reverse=True)
+        if groups and groups[0][1] >= 4:
+            return (7, tuple(r for r, _ in groups)), f"Four of a Kind, {PLURAL_RANK_LABELS[groups[0][0]]}", list(all_cards)
+        if groups and groups[0][1] == 3:
+            return (3, tuple(r for r, _ in groups)), f"Trips {PLURAL_RANK_LABELS[groups[0][0]]}", list(all_cards)
+        if len(groups) >= 2 and groups[0][1] == 2 and groups[1][1] == 2:
+            return (2, tuple(r for r, _ in groups)), f"Two Pair, {PLURAL_RANK_LABELS[groups[0][0]]} & {PLURAL_RANK_LABELS[groups[1][0]]}", list(all_cards)
         if groups and groups[0][1] == 2:
             return (1, tuple(r for r, _ in groups)), f"Pocket {PLURAL_RANK_LABELS[groups[0][0]]}", list(all_cards)
         if ranks:
@@ -152,7 +183,7 @@ def evaluate_best_joker_holdem_with_cards(
     best_combo: list[Card] = []
     for combo in combinations(all_cards, 5):
         combo_list = list(combo)
-        score, label = evaluate_5card_with_jokers(combo_list)
+        score, label = evaluate_5card_with_jokers(combo_list, wild_ranks=wild_ranks)
         if best_score is None or score > best_score:
             best_score = score
             best_label = label
@@ -163,9 +194,13 @@ def evaluate_best_joker_holdem_with_cards(
 
 
 def evaluate_best_joker_holdem(
-    hole_cards: list[Card], community_cards: list[Card]
+    hole_cards: list[Card],
+    community_cards: list[Card],
+    wild_ranks: set[int] | None = None,
 ) -> tuple[tuple[int, tuple[int, ...]], str]:
-    """Return best 5-card hand from hole + community cards supporting wild Jokers."""
-    score, label, _ = evaluate_best_joker_holdem_with_cards(hole_cards, community_cards)
+    """Return best 5-card hand from hole + community cards supporting Jokers & wild ranks."""
+    score, label, _ = evaluate_best_joker_holdem_with_cards(
+        hole_cards, community_cards, wild_ranks=wild_ranks
+    )
     return score, label
 

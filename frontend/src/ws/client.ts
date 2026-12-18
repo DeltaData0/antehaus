@@ -385,6 +385,43 @@ class AntehausWSClient {
         break;
       }
 
+      case 'hand:your_cards': {
+        if (Array.isArray(p.your_cards)) {
+          this.soundHooks.onDeal?.();
+          store.setMyCards(p.your_cards as Card[]);
+        }
+        break;
+      }
+
+      case 'hand:haunted_fold': {
+        const name = String(p.display_name ?? 'Player');
+        store.pushToast(`Haunted Board: ${name}'s cards joined the table!`, 'info');
+        break;
+      }
+
+      case 'hand:gbu_ugly': {
+        const elim = Array.isArray(p.eliminated) ? (p.eliminated as string[]) : [];
+        if (p.all_safe) {
+          store.pushToast('The Ugly spared everyone — nobody goes out!', 'gold');
+        } else if (elim.length > 0) {
+          for (const pid of elim) {
+            store.setSeatBadge(String(pid), { label: 'UGLY OUT', tone: 'error', sticky: true });
+          }
+          store.pushToast(`The Ugly knocked out ${elim.length} player(s)!`, 'info');
+        }
+        break;
+      }
+
+      case 'hand:mega_leaderboard': {
+        if (p.tiebreak) {
+          store.pushToast('Tie for 1st! Re-bid round started', 'gold');
+        } else {
+          this.soundHooks.onChip?.();
+          store.pushToast('Mega Draft auction settled — Draft starting!', 'gold');
+        }
+        break;
+      }
+
       case 'game:paused': {
         store.setPaused(true, Number(p.remaining_ms), (p.timer_kind as TimerKind) ?? null);
         store.pushToast('Table paused by host', 'gold');

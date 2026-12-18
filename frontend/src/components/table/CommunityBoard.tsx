@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { motion } from 'motion/react';
 import { Card } from '../../store/types';
-import { CardFaceContent, useCachedCardSrc } from './PlayingCard';
+import { CardFaceContent, PlayingCard, useCachedCardSrc } from './PlayingCard';
 import { PotDisplay } from './PotDisplay';
 import { useGameStore } from '../../store/useGameStore';
 
@@ -193,7 +193,11 @@ export function CommunityBoard() {
   const sidePots = hand?.side_pots ?? [];
 
   const hideCommunitySlots =
-    activeMode === 'five_card_draw' && communityCards.length === 0 && rabbitCards.length === 0;
+    (activeMode === 'five_card_draw' || activeMode === 'deuce_wild_draw') &&
+    communityCards.length === 0 &&
+    rabbitCards.length === 0;
+  const gbuBadRank =
+    hand?.gbu_info && hand.gbu_info.revealed >= 2 ? hand.gbu_info.cards[1]?.card?.rank ?? null : null;
 
   const expectedBoardCount =
     activeMode === 'three_two_one' ? 3 : activeMode === 'double_pot' ? 2 : 1;
@@ -264,11 +268,56 @@ export function CommunityBoard() {
           </div>
         )}
         {hand?.phase === 'roulette_reveal' && (
-          <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-primary/15 border border-primary/50 font-label-fine text-[8px] md:text-[9px] uppercase tracking-wider text-primary font-bold animate-pulse">
+          <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-[#f2ca50]/15 border border-[#f2ca50]/50 font-label-fine text-[8px] md:text-[9px] uppercase tracking-wider text-primary font-bold animate-pulse">
             Roulette Flop...
           </span>
         )}
+        {hand?.elevator_info?.pending && hand.elevator_info.dropped_card && (
+          <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-amber-500/20 border border-amber-400/60 font-label-fine text-[8px] md:text-[9px] uppercase tracking-wider text-amber-300 font-bold animate-pulse">
+            Elevator Drop: {hand.elevator_info.dropped_card.code}
+          </span>
+        )}
+        {hand?.phase === 'mega_draft' && hand.mega_info && (
+          <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-[#f2ca50]/15 border border-[#f2ca50]/50 font-label-fine text-[8px] md:text-[9px] uppercase tracking-wider text-primary font-bold animate-pulse">
+            Draft R{hand.mega_info.draft_round}/2 •{' '}
+            {room?.players.find((p) => p.player_id === hand.mega_info?.active_drafter_id)
+              ?.display_name ?? 'Player'}{' '}
+            Picking
+          </span>
+        )}
       </div>
+
+      {/* The Good, Bad, Ugly 3-Card Fate Strip */}
+      {hand?.gbu_info && (
+        <div className="flex items-center gap-1.5 md:gap-2 mt-0.5">
+          {hand.gbu_info.cards.map((slot) => {
+            const roleMeta =
+              slot.role === 'good'
+                ? { title: 'GOOD (WILD)', border: 'border-[#f2ca50]/70 text-primary' }
+                : slot.role === 'bad'
+                  ? { title: 'BAD (DEAD)', border: 'border-red-400/70 text-red-300' }
+                  : { title: 'UGLY (OUT)', border: 'border-amber-400/70 text-amber-300' };
+            return (
+              <div key={`gbu-${slot.role}`} className="flex flex-col items-center gap-0.5">
+                {slot.card ? (
+                  <PlayingCard
+                    card={slot.card}
+                    size="sm"
+                    className={`!w-7 !h-10 md:!w-9 md:!h-[52px] border ${roleMeta.border}`}
+                  />
+                ) : (
+                  <div className="w-7 h-10 md:w-9 md:h-[52px] rounded bg-surface-container-lowest border border-outline-variant/40 overflow-hidden shadow">
+                    <img src="/cards/BACK.png" alt={roleMeta.title} className="w-full h-full object-cover opacity-85" />
+                  </div>
+                )}
+                <span className={`font-label-fine text-[7px] md:text-[8px] uppercase font-bold ${roleMeta.border.split(' ')[1]}`}>
+                  {roleMeta.title}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      )}
 
       {!hideCommunitySlots && isTicTacToe ? (
         <div className="grid grid-cols-3 gap-1 md:gap-1.5 mt-0.5">
@@ -375,21 +424,38 @@ export function CommunityBoard() {
                       (activeStage.board_index === null || activeStage.board_index === bi) &&
                       highlightCodes.has(dealtCard.code)
                   );
+                  const isElevatorDropping = Boolean(
+                    bi === 0 &&
+                      hand.elevator_info?.pending &&
+                      hand.elevator_info.dropped_idx === idx
+                  );
+                  const isDeadGbuCard = Boolean(
+                    dealtCard &&
+                      gbuBadRank !== null &&
+                      !dealtCard.is_joker &&
+                      dealtCard.rank === gbuBadRank
+                  );
                   const flipDelay =
                     slotCard && batchSize > 1 ? Math.max(0, idx - prevCount) * 0.11 : 0;
 
                   return (
-                    <CommunityCardSlot
+                    <div
                       key={`slot-${hand.hand_number}-b${bi}-${idx}`}
-                      card={slotCard}
-                      slotLabel={slotLabel}
-                      compactTag={isMultiBoard}
-                      size={isMultiBoard ? 'sm' : 'md'}
-                      dimsClass={slotDimsClass}
-                      flipDelay={flipDelay}
-                      highlighted={isHighlighted}
-                      isRabbit={Boolean(rabbitCard)}
-                    />
+                      className={`relative rounded transition-all ${
+                        isElevatorDropping ? 'ring-2 ring-amber-400 animate-pulse opacity-75' : ''
+                      } ${isDeadGbuCard ? 'opacity-35 grayscale' : ''}`}
+                    >
+                      <CommunityCardSlot
+                        card={slotCard}
+                        slotLabel={slotLabel}
+                        compactTag={isMultiBoard}
+                        size={isMultiBoard ? 'sm' : 'md'}
+                        dimsClass={slotDimsClass}
+                        flipDelay={flipDelay}
+                        highlighted={isHighlighted}
+                        isRabbit={Boolean(rabbitCard)}
+                      />
+                    </div>
                   );
                 })}
               </div>
@@ -397,6 +463,44 @@ export function CommunityBoard() {
           })}
         </div>
       ) : null}
+
+      {/* Elevator Swap History Pills */}
+      {hand?.elevator_info && hand.elevator_info.history.length > 0 && (
+        <div className="flex flex-wrap items-center justify-center gap-1 mt-0.5">
+          {hand.elevator_info.history.map((h, i) => (
+            <span
+              key={`elev-h-${i}`}
+              className="px-1.5 py-0.5 rounded bg-surface-container-lowest/85 border border-outline-variant/30 font-label-fine text-[8px] text-on-surface-variant"
+            >
+              {h.street[0].toUpperCase()}: -{h.dropped.code} {'->'} {h.replacement.code}
+            </span>
+          ))}
+        </div>
+      )}
+
+      {/* Haunted Hold'em Shared Folded Board */}
+      {hand?.haunted_cards && hand.haunted_cards.length > 0 && (
+        <div className="flex flex-col items-center gap-1 mt-1 px-2.5 py-1.5 rounded-xl bg-surface-container-lowest/75 border border-purple-400/35">
+          <span className="font-label-fine text-[8px] md:text-[9px] uppercase tracking-wider text-purple-300 font-bold">
+            Haunted Board ({hand.haunted_cards.length} Cards)
+          </span>
+          <div className="flex flex-wrap items-center justify-center gap-1 max-w-[340px] md:max-w-[520px]">
+            {hand.haunted_cards.map((entry, idx) => (
+              <div key={`haunt-${hand.hand_number}-${idx}-${entry.card.code}`} className="flex flex-col items-center">
+                <PlayingCard
+                  card={entry.card}
+                  size="sm"
+                  highlighted={highlightCodes.has(entry.card.code)}
+                  className="!w-6 !h-9 md:!w-7 md:!h-10"
+                />
+                <span className="font-label-fine text-[7px] text-purple-300/80 max-w-[28px] truncate">
+                  {entry.owner_name}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -23,6 +23,7 @@ import { RabbitHuntVote } from './components/modes/RabbitHuntVote';
 import { ModeSelectionOverlay } from './components/modes/ModeSelectionOverlay';
 import { ModeAnnouncementPopup } from './components/modes/ModeAnnouncementPopup';
 import { KillCardOverlay } from './components/modes/KillCardOverlay';
+import { MegaDraftModal } from './components/modes/MegaDraftModal';
 import { LobbyFlow } from './components/lobby/LobbyFlow';
 import { ToastStack } from './components/shared/Toast';
 import { CursorBackgroundGlow } from './components/shared/CursorBackgroundGlow';
@@ -40,7 +41,8 @@ function ScreenEdgePulse() {
     (timerKind === 'turn' ||
       timerKind === 'blackjack_hit' ||
       timerKind === 'mode_select' ||
-      timerKind === 'kill_card_select')
+      timerKind === 'kill_card_select' ||
+      timerKind === 'mega_draft')
   );
   if (!isMyTimedTurn || isPaused || secondsLeft <= 0 || secondsLeft > 5) {
     return null;
@@ -121,6 +123,7 @@ export function App() {
           <PauseOverlay />
           <ModeSelectionOverlay />
           <KillCardOverlay />
+          <MegaDraftModal />
           <ModeAnnouncementPopup />
           <HostDrawer />
           <RebuyModal />
